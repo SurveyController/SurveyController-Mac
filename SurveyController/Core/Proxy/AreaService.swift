@@ -76,17 +76,23 @@ public enum AreaService: @unchecked Sendable {
         provinces().first { $0.name == name }
     }
 
+    static func province(containing areaCode: String?) -> AreaProvince? {
+        let code = normalizeAreaCode(areaCode)
+        guard !code.isEmpty else { return nil }
+        return provinces().first { province in
+            province.code == code || province.cities.contains { $0.code == code }
+        }
+    }
+
     /// 区域码 → 展示名（"广东 广州"，省级只显示省名）。
     public static func describe(areaCode: String?) -> String {
         let code = normalizeAreaCode(areaCode)
         guard !code.isEmpty else { return "不限制" }
-        for province in provinces() {
-            if province.code == code { return province.name }
-            if let city = province.cities.first(where: { $0.code == code }) {
-                return "\(province.name) \(city.name)"
-            }
+        guard let province = province(containing: code) else { return "未收录地区" }
+        if province.code != code, let city = province.cities.first(where: { $0.code == code }) {
+            return "\(province.name) \(city.name)"
         }
-        return "不限制"
+        return province.name
     }
 
     /// 全省的所有市码（含省码本身），用于"全省"选项的取值说明。

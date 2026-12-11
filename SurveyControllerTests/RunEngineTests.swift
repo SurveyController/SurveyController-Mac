@@ -127,6 +127,80 @@ final class RunEngineTests: XCTestCase {
         return engine.currentProgress()
     }
 
+    func testOptionalProxyStopPreventsSecondSubmissionAndIsScopedToOneRun() async {
+        let lease = ProxyLease(address: "proxy.example:8080:account:private", expireAt: 0)
+        let pool = ProxyPool(provider: ScriptedProxyProvider(batches: [[lease]]))
+        let engine = RunEngine()
+        var config = makeConfig(target: 2, failStop: false)
+        config.randomProxyIpEnabled = true
+        for enabled in [true, true, false] {
+            config.stopOnProxyReuse = enabled
+            engine.start(config: config, proxyPool: pool) { _, context in
+                _ = try await ProviderRegistry.acquireProxy(context)
+                return true
+            }
+            let final = await waitForFinish(engine)
+            XCTAssertEqual(final.phase, enabled ? .stopped : .finished)
+            XCTAssertEqual(final.successCount, enabled ? 1 : 2)
+            XCTAssertEqual(final.failCount, 0)
+            XCTAssertEqual(final.claimedCount, final.successCount)
+            XCTAssertEqual(final.stopReason.isEmpty, !enabled)
+            XCTAssertFalse(final.logs.contains { $0.contains("private") })
+        }
+    }
+
+    func testProxyStopLetsAnAlreadySentRequestFinish() async throws {
+        let leases = ["held.example:80", "other.example:80"].map { ProxyLease(address: $0, expireAt: 0) }
+        let pool = ProxyPool(provider: ScriptedProxyProvider(batches: [leases]))
+        let initial = try await pool.acquire()
+        await pool.release(initial)
+        let started = AsyncStream<Void>.makeStream()
+        var config = makeConfig(target: 3, threads: 2)
+        config.randomProxyIpEnabled = true
+        config.stopOnProxyReuse = true
+        let engine = RunEngine()
+        engine.start(config: config, proxyPool: pool) { _, context in
+            let address = try await ProviderRegistry.acquireProxy(context)
+            if address == leases[0].address {
+                started.continuation.yield(())
+                started.continuation.finish()
+                let deadline = ContinuousClock.now + .seconds(5)
+                while context.isStopRequested?() == false, ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                XCTAssertEqual(context.isStopRequested?(), true)
+            } else {
+                for await _ in started.stream { break }
+            }
+            return true
+        }
+        let final = await waitForFinish(engine)
+        XCTAssertEqual(final.phase, .stopped)
+        XCTAssertEqual(final.successCount, 2)
+        XCTAssertEqual(final.failCount, 0)
+        XCTAssertEqual(final.claimedCount, 2)
+    }
+
+    func testProxyStopUsesHostAndPortAcrossCredentialsAndOnlyAfterSuccess() async {
+        let leases = ["proxy.example:8080:first:a", "http://second:b@PROXY.example:8080",
+                      "proxy.example:8081:user:c"].map { ProxyLease(address: $0, expireAt: 0) }
+        let pool = ProxyPool(provider: ScriptedProxyProvider(batches: [leases]))
+        var config = makeConfig(target: 3)
+        config.randomProxyIpEnabled = true
+        config.stopOnProxyReuse = true
+        let engine = RunEngine()
+        engine.start(config: config, proxyPool: pool) { _, context in
+            let address = try await ProviderRegistry.acquireProxy(context)
+            if address == leases[0].address { throw TransportError.network("测试失败") }
+            return true
+        }
+        let final = await waitForFinish(engine)
+        XCTAssertEqual(final.phase, .stopped)
+        XCTAssertEqual(final.successCount, 2)
+        XCTAssertEqual(final.failCount, 1)
+        XCTAssertEqual(final.claimedCount, 2)
+    }
+
     // 目标份数达成后停止
     func test_engine_completes_target_count() async {
         let engine = RunEngine()

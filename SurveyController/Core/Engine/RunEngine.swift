@@ -59,6 +59,9 @@ public final class RunEngine: @unchecked Sendable {
     public static let maxThreads = 16
     private static let unknownSubmissionStopThreshold = 5
 
+    private struct ReusedProxyStop: Error {}
+
+    private var successfulProxyEndpoints: Set<String> = []
     private let queue = DispatchQueue(label: "surveycontroller.engine")
     private var progress = RunProgress()
     private var stopRequested = false
@@ -114,13 +117,18 @@ public final class RunEngine: @unchecked Sendable {
     // MARK: - 控制
 
     public func requestStop() {
+        requestStop(reason: "")
+    }
+
+    private func requestStop(reason: String) {
         let stopped = queue.sync {
             guard runTask != nil, !stopRequested else { return false }
             stopRequested = true
+            progress.stopReason = reason
             wakeWaiters()
             return true
         }
-        if stopped { appendLog("收到停止请求，正在停止…") }
+        if stopped { appendLog(reason.isEmpty ? "收到停止请求，正在停止…" : reason) }
     }
 
     public func requestPause() {
@@ -210,6 +218,7 @@ public final class RunEngine: @unchecked Sendable {
         let threadCount = min(max(1, config.numThreads), Self.maxThreads)
         queue.sync {
             guard runTask == nil else { return }
+            successfulProxyEndpoints.removeAll()
             progress = RunProgress()
             progress.phase = .running
             progress.target = max(1, config.targetNum)
@@ -280,6 +289,10 @@ public final class RunEngine: @unchecked Sendable {
                 leaseFactory = {
                     let acquired = try await proxyPool.acquire()
                     lease = acquired
+                    if config.stopOnProxyReuse, self.queue.sync(execute: { self.successfulProxyEndpoints.contains(acquired.endpointKey) }) {
+                        self.requestStop(reason: "本次任务已通过同一代理成功提交，已在再次提交前停止")
+                        throw ReusedProxyStop()
+                    }
                     return acquired.address
                 }
             } else {
@@ -308,15 +321,23 @@ public final class RunEngine: @unchecked Sendable {
             }
 
             do {
-                if try await submitHandler(config, context) {
+                let submitted: Bool
+                do {
+                    submitted = try await submitHandler(config, context)
+                } catch is ReusedProxyStop {
+                    submitted = false
+                }
+                if submitted {
                     queue.sync {
+                        if config.stopOnProxyReuse, let lease {
+                            successfulProxyEndpoints.insert(lease.endpointKey)
+                        }
                         progress.successCount += 1
                         consecutiveFailures = 0
                         consecutiveUnknownSubmissions = 0
                         if progress.successCount >= progress.target { wakeWaiters() }
                     }
                     updateSlot(slot) { $0.success += 1; $0.status = "已成功" }
-                    if let lease { await proxyPool?.markSuccess(lease) }
                 } else {
                     if let selection { await config.selectionRuntime?.release(selection.index) }
                     if let sample { await config.reverseFill?.release(sample) }

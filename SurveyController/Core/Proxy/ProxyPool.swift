@@ -10,6 +10,16 @@ public struct ProxyLease: @unchecked Sendable, Equatable {
     /// 剩余有效期是否足够（对标 proxy_lease_has_sufficient_ttl）
     public let ttlSufficient: Bool
 
+    var endpointKey: String {
+        let fields = address.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+        if fields.count >= 2, let port = UInt16(fields[1]) {
+            return "\(fields[0].lowercased()):\(port)"
+        }
+        let url = address.contains("://") ? address : "http://\(address)"
+        guard let components = URLComponents(string: url), let host = components.host else { return address }
+        return "\(host.lowercased()):\(components.port ?? 80)"
+    }
+
     public init(address: String, expireAt: Double, ttlSufficient: Bool = true) {
         self.address = address
         self.expireAt = expireAt
@@ -142,7 +152,6 @@ public actor ProxyPool {
     private var inUse: Set<String> = []
     private var blocked: Set<String> = []
     private var cooldowns: [String: Date] = [:]
-    private var successful: Set<String> = []
     private let provider: ProxyProvider
 
     public init(provider: ProxyProvider, areaCode: String? = nil) {
@@ -190,11 +199,6 @@ public actor ProxyPool {
         if isUsable(lease) {
             available.append(lease)
         }
-    }
-
-    /// 对标 mark_submit_proxy_success。
-    public func markSuccess(_ lease: ProxyLease) {
-        successful.insert(lease.address)
     }
 
     /// 对标 _mark_proxy_temporarily_bad：智能验证后冷却。

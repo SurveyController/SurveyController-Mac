@@ -465,6 +465,10 @@ struct NetworkStepView: View {
                             }
                         }
 
+                        Toggle("再次使用本次任务已成功提交的代理时停止", isOn: $model.runtimeConfig.stopOnProxyReuse)
+                            .disabled(model.isRunning || !model.runtimeConfig.randomIpEnabled)
+                            .help("按代理主机和端口判断。触发时停止后续提交，已经发出的请求仍会完成。")
+
                         Picker("代理来源", selection: $model.runtimeConfig.proxySource) {
                             Text("官方默认源").tag(proxySourceDefault)
                             Text("限时福利源").tag(proxySourceBenefit)
@@ -529,71 +533,39 @@ struct NetworkStepView: View {
         .task { await model.syncQuotaFromServer(silent: true) }
     }
 
-    @State private var selectedProvinceName: String = "不限"
-
-    /// 地区选择：不限 / 省 / 全省任一市（对标 random_ip_card 的省市联动）。
     private var areaPicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let config = model.runtimeConfig
+        let code = AreaService.normalizeAreaCode(config.proxyAreaCode)
+        let province = AreaService.province(containing: code)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Picker("省份", selection: $selectedProvinceName) {
-                    Text("不限制").tag("不限")
+                Picker("省份", selection: $model.runtimeConfig.proxyProvinceCode) {
+                    Text("不限制").tag(nil as String?)
                     ForEach(AreaService.provinces()) { province in
-                        Text(province.name).tag(province.name)
+                        Text(province.name).tag(Optional(province.code))
+                    }
+                    if province == nil, !code.isEmpty {
+                        Text("地区码 \(code)").tag(Optional(code))
                     }
                 }
                 .frame(width: 180)
                 .disabled(model.isRunning)
 
-                if let province = AreaService.findProvince(byName: selectedProvinceName) {
-                    Picker("城市", selection: Binding(
-                        get: { model.selectedCityCode },
-                        set: { model.selectedCityCode = $0 }
-                    )) {
-                        Text("全省").tag(province.code)
-                        ForEach(province.cities) { city in
-                            Text(city.name).tag(city.code)
+                if let province {
+                    Picker("城市", selection: $model.runtimeConfig.proxyAreaCode) {
+                        Text("全省").tag(Optional(province.code))
+                        ForEach(province.cities.filter { $0.code != province.code }) { city in
+                            Text(city.name).tag(Optional(city.code))
                         }
                     }
                     .frame(width: 180)
                     .disabled(model.isRunning)
                 }
             }
-            Text("当前：\(AreaService.describe(areaCode: effectiveAreaCode))\(effectiveAreaCode.isEmpty ? "" : "（\(effectiveAreaCode)）")；指定地区将自动使用优质 IP 池")
+            Text("当前：\(AreaService.describe(areaCode: code))\(code.isEmpty ? "" : "（\(code)） · 优质 IP 池")")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .onChange(of: selectedProvinceName) { _, newValue in
-            // 切省时城市回落到全省
-            if let province = AreaService.findProvince(byName: newValue) {
-                model.selectedCityCode = province.code
-                model.runtimeConfig.proxyAreaCode = province.code
-            } else {
-                model.selectedCityCode = nil
-                model.runtimeConfig.proxyAreaCode = nil
-            }
-        }
-        .onAppear {
-            if let code = model.runtimeConfig.proxyAreaCode, !code.isEmpty {
-                // 从配置恢复省份选择
-                for province in AreaService.provinces() {
-                    if province.code == code {
-                        selectedProvinceName = province.name
-                        model.selectedCityCode = code
-                        return
-                    }
-                    if let city = province.cities.first(where: { $0.code == code }) {
-                        selectedProvinceName = province.name
-                        model.selectedCityCode = code
-                        return
-                    }
-                }
-            }
-        }
-    }
-
-    private var effectiveAreaCode: String {
-        if selectedProvinceName == "不限" { return "" }
-        return AreaService.normalizeAreaCode(model.selectedCityCode ?? model.runtimeConfig.proxyAreaCode)
     }
 
 }

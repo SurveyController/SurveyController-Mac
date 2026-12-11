@@ -215,9 +215,6 @@ public final class AppModel {
         return text
     }
 
-    /// 随机 IP 地区选择：当前选中的市码（nil/省码 = 全省）
-    public var selectedCityCode: String?
-
     /// 填空题随机整数范围编辑暂存
     public var textIntMin: Int?
     public var textIntMax: Int?
@@ -353,6 +350,16 @@ public final class AppModel {
         report.summary.append(runtimeConfig.randomIpEnabled
             ? "随机 IP：启用（来源 \(runtimeConfig.proxySource)\(runtimeConfig.proxySource == proxySourceCustom ? "" : "，剩余额度 \(quotaRemaining)"))）"
             : "随机 IP：未启用（本机直连提交）")
+        if runtimeConfig.randomIpEnabled {
+            if runtimeConfig.proxySource != proxySourceCustom {
+                let area = runtimeConfig.proxyAreaCode
+                let code = AreaService.normalizeAreaCode(area)
+                report.summary.append("代理地区：\(AreaService.describe(areaCode: area))\(code.isEmpty ? "" : "（\(code)）")")
+            }
+            if runtimeConfig.stopOnProxyReuse {
+                report.summary.append("重复使用已成功提交的代理时停止任务")
+            }
+        }
         report.summary.append(runtimeConfig.randomUaEnabled
             ? "随机 UA：启用（微信 \(runtimeConfig.randomUaRatios["wechat"] ?? 0)% / 手机 \(runtimeConfig.randomUaRatios["mobile"] ?? 0)% / 电脑 \(runtimeConfig.randomUaRatios["pc"] ?? 0)%）"
             : "随机 UA：未启用（默认电脑网页端 UA）")
@@ -472,7 +479,7 @@ public final class AppModel {
                 showToast("任务完成：成功 \(progress.successCount) 份")
                 postSystemNotification(title: "任务完成",
                                        body: "成功 \(progress.successCount) 份，失败 \(progress.failCount) 份")
-            } else if progress.phase == .failed {
+            } else if !progress.stopReason.isEmpty || progress.phase == .failed {
                 showToast("任务停止：\(progress.stopReason)")
                 postSystemNotification(title: "任务停止", body: progress.stopReason)
             } else {
