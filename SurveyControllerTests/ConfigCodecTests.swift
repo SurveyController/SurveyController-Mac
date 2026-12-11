@@ -5,6 +5,38 @@ import XCTest
 
 final class ConfigCodecTests: XCTestCase {
 
+    func testCitySelectionSurvivesProvinceReadbackExportAndExecution() throws {
+        var config = RuntimeConfig()
+        config.proxyProvinceCode = "320000"
+        XCTAssertEqual(config.proxyAreaCode, "320000")
+        config.proxyAreaCode = "320600"
+        XCTAssertEqual(config.proxyProvinceCode, "320000")
+        config.proxyProvinceCode = "320000"
+        let payload = ConfigCodec.serializeRuntimeConfig(config)
+        XCTAssertEqual(payload["proxy_area_code"] as? String, "320600")
+        var restored = try ConfigCodec.deserializeRuntimeConfig(payload)
+        XCTAssertEqual(restored.proxyProvinceCode, "320000")
+        let snapshot = ConfigCodec.buildRuntimeConfigSnapshot(restored)
+        XCTAssertEqual(ExecutionConfigBuilder.build(from: snapshot).proxyAreaCode, "320600")
+        restored.proxyAreaCode = "320000"
+        XCTAssertEqual(restored.proxyProvinceCode, "320000")
+        restored.proxyProvinceCode = "330000"
+        XCTAssertEqual(restored.proxyAreaCode, "330000")
+        restored.proxyProvinceCode = nil
+        XCTAssertNil(restored.proxyAreaCode)
+    }
+
+    func testProxyReuseSettingSurvivesExportAndDefaultsOffForOldFiles() throws {
+        var config = RuntimeConfig()
+        XCTAssertFalse(config.stopOnProxyReuse)
+        config.stopOnProxyReuse = true
+        var payload = ConfigCodec.serializeRuntimeConfig(config)
+        let restored = try ConfigCodec.deserializeRuntimeConfig(payload)
+        XCTAssertTrue(ExecutionConfigBuilder.build(from: restored).stopOnProxyReuse)
+        payload.removeValue(forKey: "stop_on_proxy_reuse")
+        XCTAssertFalse(try ConfigCodec.deserializeRuntimeConfig(payload).stopOnProxyReuse)
+    }
+
     // test_default_user_agent_is_pc_web
     func test_default_user_agent_is_pc_web() {
         XCTAssertEqual(defaultUserAgent, userAgentPresets["pc_web"]?.ua)

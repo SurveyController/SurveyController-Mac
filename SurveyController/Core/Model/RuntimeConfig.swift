@@ -27,7 +27,19 @@ public struct RuntimeConfig: @unchecked Sendable {
     public var randomIpEnabled: Bool = false
     public var proxySource: String = "default"
     public var customProxyApi: String = ""
+    public var stopOnProxyReuse = false
     public var proxyAreaCode: String?
+    var proxyProvinceCode: String? {
+        get {
+            let code = AreaService.normalizeAreaCode(proxyAreaCode)
+            return code.isEmpty ? nil : AreaService.province(containing: code)?.code ?? code
+        }
+        set {
+            if newValue != proxyProvinceCode {
+                proxyAreaCode = newValue
+            }
+        }
+    }
     public var randomUaEnabled: Bool = false
     public var randomUaRatios: [String: Int] = ["wechat": 33, "mobile": 33, "pc": 34]
     public var failStopEnabled: Bool = true

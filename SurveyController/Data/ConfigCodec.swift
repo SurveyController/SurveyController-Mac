@@ -50,7 +50,7 @@ public enum ConfigCodec {
     static let runtimeConfigFields: Set<String> = [
         "schema_version", "config_schema_version", "url", "survey_title", "survey_provider", "target", "threads", "submit_interval",
         "answer_duration", "answer_datetime_window", "random_ip_enabled", "proxy_source",
-        "custom_proxy_api", "proxy_area_code", "random_ua_enabled", "random_ua_ratios",
+        "custom_proxy_api", "proxy_area_code", "stop_on_proxy_reuse", "random_ua_enabled", "random_ua_ratios",
         "fail_stop_enabled", "pause_on_aliyun_captcha", "reliability_mode_enabled",
         "psycho_target_alpha", "ai_mode", "ai_provider", "ai_api_key", "ai_base_url",
         "ai_api_protocol", "ai_model", "ai_system_prompt", "ai_config_mode", "reverse_fill_enabled",
@@ -267,6 +267,7 @@ public enum ConfigCodec {
         config.customProxyApi = customProxyApi
         config.randomIpEnabled = JSONCoercion.asBool(raw["random_ip_enabled"], default: false)
 
+        config.stopOnProxyReuse = JSONCoercion.asBool(raw["stop_on_proxy_reuse"], default: false)
         if let rawAreaCode = raw["proxy_area_code"], !(rawAreaCode is NSNull) {
             config.proxyAreaCode = JSONCoercion.asString(rawAreaCode)
         } else {
@@ -382,6 +383,7 @@ public enum ConfigCodec {
             "proxy_source": config.proxySource,
             "custom_proxy_api": config.customProxyApi,
             "proxy_area_code": config.proxyAreaCode ?? NSNull(),
+            "stop_on_proxy_reuse": config.stopOnProxyReuse,
             "random_ua_enabled": config.randomUaEnabled,
             "random_ua_ratios": config.randomUaRatios,
             "fail_stop_enabled": config.failStopEnabled,

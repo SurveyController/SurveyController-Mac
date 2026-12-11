@@ -24,6 +24,7 @@ public struct ExecutionConfig: @unchecked Sendable {
     public var submitIntervalRangeSeconds: (Int, Int) = (0, 0)
     public var answerDurationRangeSeconds: (Int, Int) = (60, 120)
     public var randomProxyIpEnabled: Bool = false
+    public var stopOnProxyReuse = false
     public var proxySource: String = "default"
     public var customProxyApi: String = ""
     public var proxyAreaCode: String?
@@ -71,6 +72,7 @@ public enum ExecutionConfigBuilder {
         let window = answerDatetimeWindowToEpochMs([config.answerDatetimeWindow.0, config.answerDatetimeWindow.1])
         execution.answerDatetimeWindowMs = (window.startMs, window.endMs)
         execution.randomProxyIpEnabled = config.randomIpEnabled
+        execution.stopOnProxyReuse = config.stopOnProxyReuse
         execution.proxySource = config.proxySource
         execution.customProxyApi = config.customProxyApi
         execution.proxyAreaCode = config.proxyAreaCode
