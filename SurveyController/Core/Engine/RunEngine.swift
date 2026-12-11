@@ -37,6 +37,7 @@ public struct RunProgress: @unchecked Sendable {
     public var failureReasons: [String: Int] = [:]
     public var logs: [String] = []
     public var stopReason: String = ""
+    var awaitingProxyReuseConfirmation = false
 
     public init() {}
 }
@@ -59,7 +60,9 @@ public final class RunEngine: @unchecked Sendable {
     public static let maxThreads = 16
     private static let unknownSubmissionStopThreshold = 5
 
-    private struct ReusedProxyStop: Error {}
+    private struct ProxyReusePaused: Error {}
+
+    private var proxyReuseConfirmed = false
 
     private var successfulProxyEndpoints: Set<String> = []
     private let queue = DispatchQueue(label: "surveycontroller.engine")
@@ -98,8 +101,7 @@ public final class RunEngine: @unchecked Sendable {
     }
 
     func emitProgress() {
-        let snapshot = withProgress { $0 }
-        streamContinuation.yield(.progress(snapshot))
+        queue.sync { _ = streamContinuation.yield(.progress(progress)) }
     }
 
     func appendLog(_ message: String) {
@@ -117,18 +119,14 @@ public final class RunEngine: @unchecked Sendable {
     // MARK: - 控制
 
     public func requestStop() {
-        requestStop(reason: "")
-    }
-
-    private func requestStop(reason: String) {
         let stopped = queue.sync {
             guard runTask != nil, !stopRequested else { return false }
             stopRequested = true
-            progress.stopReason = reason
+            progress.awaitingProxyReuseConfirmation = false
             wakeWaiters()
             return true
         }
-        if stopped { appendLog(reason.isEmpty ? "收到停止请求，正在停止…" : reason) }
+        if stopped { appendLog("收到停止请求，正在停止…") }
     }
 
     public func requestPause() {
@@ -145,8 +143,17 @@ public final class RunEngine: @unchecked Sendable {
     }
 
     public func resume() {
+        resume(allowProxyReuse: false)
+    }
+
+    func resume(allowProxyReuse: Bool) {
         let resumed = queue.sync {
-            guard runTask != nil, !stopRequested, pauseRequested else { return false }
+            guard runTask != nil, !stopRequested, pauseRequested,
+                  progress.awaitingProxyReuseConfirmation == allowProxyReuse else { return false }
+            if allowProxyReuse {
+                proxyReuseConfirmed = true
+                progress.awaitingProxyReuseConfirmation = false
+            }
             pauseRequested = false
             progress.phase = .running
             wakeSubmissionWaiters()
@@ -154,8 +161,26 @@ public final class RunEngine: @unchecked Sendable {
         }
         if resumed {
             emitProgress()
-            appendLog("任务已继续。")
+            appendLog(allowProxyReuse ? "已允许本次任务复用代理，任务继续。" : "任务已继续。")
         }
+    }
+
+    private func checkProxyReuse(_ lease: ProxyLease) throws {
+        let endpoint = lease.endpointKey
+        let (paused, startedPause) = queue.sync {
+            if stopRequested || proxyReuseConfirmed { return (false, false) }
+            if progress.awaitingProxyReuseConfirmation { return (true, false) }
+            guard successfulProxyEndpoints.contains(endpoint) else { return (false, false) }
+            progress.awaitingProxyReuseConfirmation = true
+            progress.phase = .paused
+            pauseRequested = true
+            return (true, true)
+        }
+        if startedPause {
+            appendLog("即将复用本次任务已成功使用的代理，已暂停提交并等待确认。")
+            emitProgress()
+        }
+        if paused { throw ProxyReusePaused() }
     }
 
     private func wakeSubmissionWaiters() {
@@ -219,6 +244,7 @@ public final class RunEngine: @unchecked Sendable {
         queue.sync {
             guard runTask == nil else { return }
             successfulProxyEndpoints.removeAll()
+            proxyReuseConfirmed = false
             progress = RunProgress()
             progress.phase = .running
             progress.target = max(1, config.targetNum)
@@ -262,6 +288,7 @@ public final class RunEngine: @unchecked Sendable {
             if progress.phase != .failed {
                 progress.phase = progress.successCount >= progress.target || !stopRequested ? .finished : .stopped
             }
+            progress.awaitingProxyReuseConfirmation = false
             streamContinuation.yield(.progress(progress))
             streamContinuation.yield(.finished(progress))
             runTask = nil
@@ -287,12 +314,12 @@ public final class RunEngine: @unchecked Sendable {
             let leaseFactory: (() async throws -> String?)?
             if config.randomProxyIpEnabled, let proxyPool {
                 leaseFactory = {
+                    if self.queue.sync(execute: { self.progress.awaitingProxyReuseConfirmation }) {
+                        throw ProxyReusePaused()
+                    }
                     let acquired = try await proxyPool.acquire()
                     lease = acquired
-                    if config.stopOnProxyReuse, self.queue.sync(execute: { self.successfulProxyEndpoints.contains(acquired.endpointKey) }) {
-                        self.requestStop(reason: "本次任务已通过同一代理成功提交，已在再次提交前停止")
-                        throw ReusedProxyStop()
-                    }
+                    if config.stopOnProxyReuse { try self.checkProxyReuse(acquired) }
                     return acquired.address
                 }
             } else {
@@ -317,19 +344,21 @@ public final class RunEngine: @unchecked Sendable {
             context.submitProxyLeaseFactory = leaseFactory
             context.isStopRequested = { [weak self] in
                 guard let self else { return true }
-                return self.queue.sync { self.stopRequested }
+                return self.queue.sync { self.stopRequested || self.progress.awaitingProxyReuseConfirmation }
             }
 
+            var deferredForProxyReuse = false
             do {
                 let submitted: Bool
                 do {
                     submitted = try await submitHandler(config, context)
-                } catch is ReusedProxyStop {
+                } catch is ProxyReusePaused {
+                    deferredForProxyReuse = true
                     submitted = false
                 }
                 if submitted {
                     queue.sync {
-                        if config.stopOnProxyReuse, let lease {
+                        if config.stopOnProxyReuse, !proxyReuseConfirmed, let lease {
                             successfulProxyEndpoints.insert(lease.endpointKey)
                         }
                         progress.successCount += 1
@@ -339,6 +368,7 @@ public final class RunEngine: @unchecked Sendable {
                     }
                     updateSlot(slot) { $0.success += 1; $0.status = "已成功" }
                 } else {
+                    updateSlot(slot) { $0.status = "待命" }
                     if let selection { await config.selectionRuntime?.release(selection.index) }
                     if let sample { await config.reverseFill?.release(sample) }
                     queue.sync {
@@ -368,6 +398,10 @@ public final class RunEngine: @unchecked Sendable {
                 appendLog("\(threadName)：\(status)（\(Self.failureCategory(error))）\(detail)")
             }
             if let lease { await proxyPool?.release(lease) }
+            if deferredForProxyReuse {
+                emitProgress()
+                continue
+            }
 
             let (minInterval, maxInterval) = config.submitIntervalRangeSeconds
             let delay = maxInterval > minInterval
