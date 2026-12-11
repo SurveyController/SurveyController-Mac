@@ -63,7 +63,14 @@ struct WizardView: View {
             Spacer()
             if model.wizardStep == .run {
                 if model.isRunning {
-                    if model.progress.phase == .paused {
+                    if model.progress.awaitingProxyReuseConfirmation {
+                        Button {
+                            model.confirmProxyReuse()
+                        } label: {
+                            Label("允许复用并继续", systemImage: "play.fill")
+                        }
+                        .controlSize(.large)
+                    } else if model.progress.phase == .paused {
                         Button {
                             model.resumeRun()
                         } label: {
@@ -465,9 +472,9 @@ struct NetworkStepView: View {
                             }
                         }
 
-                        Toggle("再次使用本次任务已成功提交的代理时停止", isOn: $model.runtimeConfig.stopOnProxyReuse)
+                        Toggle("复用已成功使用的代理前暂停确认", isOn: $model.runtimeConfig.stopOnProxyReuse)
                             .disabled(model.isRunning || !model.runtimeConfig.randomIpEnabled)
-                            .help("按代理主机和端口判断。触发时停止后续提交，已经发出的请求仍会完成。")
+                            .help("按代理主机和端口判断。触发时暂停后续提交，已发出的请求仍会完成。")
 
                         Picker("代理来源", selection: $model.runtimeConfig.proxySource) {
                             Text("官方默认源").tag(proxySourceDefault)
@@ -714,6 +721,14 @@ struct RunStepView: View {
                              color: model.progress.failCount > 0 ? StudioStyle.danger : StudioStyle.ink)
                 StudioMetric(title: "剩余", value: String(max(0, model.progress.target - model.progress.successCount)),
                              icon: "hourglass", color: StudioStyle.ink)
+            }
+
+            if model.progress.awaitingProxyReuseConfirmation {
+                Label("下一份将复用本次任务已成功使用的代理。可以允许本次任务继续复用，也可以停止。", systemImage: "pause.circle")
+                    .font(.callout)
+                    .foregroundStyle(StudioStyle.ink)
+                    .padding(10)
+                    .studioPanel(radius: 9)
             }
 
             if !model.progress.failureReasons.isEmpty {

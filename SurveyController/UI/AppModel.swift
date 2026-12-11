@@ -357,7 +357,7 @@ public final class AppModel {
                 report.summary.append("代理地区：\(AreaService.describe(areaCode: area))\(code.isEmpty ? "" : "（\(code)）")")
             }
             if runtimeConfig.stopOnProxyReuse {
-                report.summary.append("重复使用已成功提交的代理时停止任务")
+                report.summary.append("代理复用确认：开启")
             }
         }
         report.summary.append(runtimeConfig.randomUaEnabled
@@ -461,6 +461,10 @@ public final class AppModel {
 
     public func resumeRun() {
         engine?.resume()
+    }
+
+    func confirmProxyReuse() {
+        engine?.resume(allowProxyReuse: true)
     }
 
     @MainActor
