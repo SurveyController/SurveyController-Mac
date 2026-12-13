@@ -14,6 +14,7 @@ public struct RandomIPSession: Codable, Sendable {
     public var userId: Int = 0
     /// Bearer access_token（官方 v5 字段 access_token，旧字段 token 兼容）。
     public var token: String = ""
+    var credentialKey: String?
     public var remainingQuota: Double = 0
     public var totalQuota: Double = 0
     public var usedQuota: Double = 0
@@ -39,6 +40,9 @@ public struct RandomIPSession: Codable, Sendable {
 }
 
 public enum RandomIPAuthError: Error, LocalizedError {
+    case credentialStorage
+    case redemptionInProgress
+    case sessionChanged
     case notAuthenticated
     case invalidResponse
     case serverDetail(String)
@@ -46,6 +50,9 @@ public enum RandomIPAuthError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
+        case .credentialStorage: return "无法安全保存或读取随机 IP 凭据，请检查登录钥匙串后用原卡密重试"
+        case .redemptionInProgress: return "正在兑换，请稍候"
+        case .sessionChanged: return "随机 IP 账户已变更，请刷新额度后重试"
         case .notAuthenticated: return "随机IP未激活，请使用额度卡密激活"
         case .invalidResponse: return "随机IP服务响应异常"
         case .serverDetail(let detail): return Self.friendlyMessage(detail)
@@ -59,7 +66,9 @@ public enum RandomIPAuthError: Error, LocalizedError {
         if lower.contains("invalid_access_token") { return "登录状态已失效，请重新激活或刷新额度" }
         if lower.contains("not_authenticated") { return "随机IP未激活，请使用额度卡密激活" }
         if lower.contains("trial") { return "服务端已停止发放免费试用，请使用额度卡密激活" }
-        if lower.contains("invalid_redeem_card_code") { return "卡密格式不正确，应为 16 位字母或数字" }
+        if lower.contains("invalid_redeem_card_code") { return "卡密格式不正确，请输入 16 位小写字母或数字" }
+        if lower == "redeem_card_not_found" { return "卡密不存在，请检查输入" }
+        if lower == "redeem_card_already_redeemed" { return "这张卡密已经兑换过" }
         if lower.hasPrefix("server_unavailable:") { return "服务端暂时不可用（\(String(detail.dropFirst("server_unavailable:".count)))）" }
         return detail.isEmpty ? "请求失败，请稍后重试" : detail
     }
@@ -74,8 +83,15 @@ public final class RandomIPSessionStore: @unchecked Sendable {
     private let storageKey = "surveycontroller.randomip.session"
     private let deviceKey = "surveycontroller.device-id"
     private let defaults: UserDefaults
+    private let credentials: any RandomIPCredentials
+    private var redeeming = false
 
-    public init(defaults: UserDefaults = .standard) {
+    public convenience init(defaults: UserDefaults = .standard) {
+        self.init(defaults: defaults, credentials: RandomIPKeychain())
+    }
+
+    init(defaults: UserDefaults, credentials: any RandomIPCredentials) {
+        self.credentials = credentials
         self.defaults = defaults
         if let data = defaults.data(forKey: storageKey),
            let stored = try? JSONDecoder().decode(RandomIPSession.self, from: data) {
@@ -96,35 +112,113 @@ public final class RandomIPSessionStore: @unchecked Sendable {
     }
 
     public func readSession() -> RandomIPSession {
-        lock.lock()
-        defer { lock.unlock() }
-        return session
+        lock.withLock {
+            if let key = session.credentialKey, session.token.isEmpty {
+                session.token = (try? credentials.read(key)) ?? ""
+            }
+            return session
+        }
+    }
+
+    func checkedSession() throws -> RandomIPSession {
+        let current = readSession()
+        guard current.credentialKey == nil || !current.token.isEmpty else {
+            throw RandomIPAuthError.credentialStorage
+        }
+        return current
     }
 
     public var hasAuthenticatedSession: Bool {
-        readSession().isComplete
+        lock.withLock { session.isComplete }
     }
 
-    func setSession(_ newSession: RandomIPSession) {
-        lock.lock()
-        defer { lock.unlock() }
-        session = newSession
-        if let data = try? JSONEncoder().encode(session) {
-            defaults.set(data, forKey: storageKey)
+    func beginRedemption() throws {
+        try lock.withLock {
+            guard !redeeming else { throw RandomIPAuthError.redemptionInProgress }
+            redeeming = true
+        }
+    }
+
+    func endRedemption() {
+        lock.withLock { redeeming = false }
+    }
+
+    func activationToken(for device: String) throws -> String {
+        guard defaults.synchronize(), defaults.string(forKey: deviceKey) == device else {
+            throw RandomIPAuthError.credentialStorage
+        }
+        let key = "activation:\(device)"
+        if let token = try credentials.read(key) {
+            guard token.utf8.count == 64, token.allSatisfy(\.isHexDigit) else {
+                throw RandomIPAuthError.credentialStorage
+            }
+            return token
+        }
+        let token = BackendClient.randomHexToken()
+        try credentials.write(token, for: key)
+        guard try credentials.read(key) == token else { throw RandomIPAuthError.credentialStorage }
+        return token
+    }
+
+    @discardableResult
+    func setSession(
+        _ updated: RandomIPSession,
+        replacing previous: RandomIPSession,
+        activated: Bool = false
+    ) throws -> RandomIPSession {
+        try lock.withLock {
+            guard session.userId == previous.userId, session.deviceId == previous.deviceId,
+                  session.token == previous.token, session.credentialKey == previous.credentialKey else {
+                throw RandomIPAuthError.sessionChanged
+            }
+            var next = updated
+            let oldKey = session.credentialKey
+            next.credentialKey = oldKey
+            if next.token.isEmpty {
+                next.credentialKey = nil
+            } else if next.token != session.token || oldKey == nil {
+                let key = "access:\(UUID().uuidString)"
+                try credentials.write(next.token, for: key)
+                next.credentialKey = key
+            }
+
+            do {
+                if let key = next.credentialKey, key != oldKey {
+                    guard try credentials.read(key) == next.token else { throw RandomIPAuthError.credentialStorage }
+                }
+                var stored = next
+                stored.token = ""
+                let data = try JSONEncoder().encode(stored)
+                let previousData = defaults.data(forKey: storageKey)
+                defaults.set(data, forKey: storageKey)
+                guard (next.credentialKey == oldKey || defaults.synchronize()),
+                      defaults.data(forKey: storageKey) == data else {
+                    defaults.set(previousData, forKey: storageKey)
+                    throw RandomIPAuthError.credentialStorage
+                }
+            } catch {
+                if let key = next.credentialKey, key != oldKey { try? credentials.remove(key) }
+                throw error
+            }
+
+            session = next
+            if let oldKey, oldKey != next.credentialKey { try? credentials.remove(oldKey) }
+            if activated { try? credentials.remove("activation:\(next.deviceId)") }
+            return next
         }
     }
 
     public func clearSession() {
-        lock.lock()
-        defer { lock.unlock() }
-        session = RandomIPSession()
-        defaults.removeObject(forKey: storageKey)
+        lock.withLock {
+            if let key = session.credentialKey { try? credentials.remove(key) }
+            session = RandomIPSession()
+            defaults.removeObject(forKey: storageKey)
+        }
     }
 
     /// 对标 get_quota_snapshot。
     public func quotaSnapshot() -> (remaining: Double, total: Double, used: Double, known: Bool) {
-        let current = readSession()
-        return (current.remainingQuota, current.totalQuota, current.usedQuota, current.quotaKnown)
+        lock.withLock { (session.remainingQuota, session.totalQuota, session.usedQuota, session.quotaKnown) }
     }
 }
 
@@ -134,10 +228,19 @@ public final class BackendClient: @unchecked Sendable {
 
     let store: RandomIPSessionStore
     private let client: HTTPClient
+    typealias PostRequest = @Sendable (String, [String: Any], [String: String]) async throws -> HTTPResponse
+    private let postRequest: PostRequest
 
-    public init(store: RandomIPSessionStore = .shared, client: HTTPClient = .shared) {
+    public convenience init(store: RandomIPSessionStore = .shared, client: HTTPClient = .shared) {
+        self.init(store: store, client: client) { url, body, headers in
+            try await client.postJSON(url, json: body, headers: headers)
+        }
+    }
+
+    init(store: RandomIPSessionStore, client: HTTPClient = .shared, postRequest: @escaping PostRequest) {
         self.store = store
         self.client = client
+        self.postRequest = postRequest
     }
 
     /// 对齐官方 `_build_headers`：有令牌时带 Bearer，始终带设备 ID。
@@ -160,9 +263,7 @@ public final class BackendClient: @unchecked Sendable {
         accessToken: String? = nil
     ) async throws -> [String: Any] {
         do {
-            let response = try await client.postJSON(
-                urlString, json: body, headers: requestHeaders(accessToken: accessToken)
-            )
+            let response = try await postRequest(urlString, body, requestHeaders(accessToken: accessToken))
             guard let payload = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any] else {
                 throw RandomIPAuthError.invalidResponse
             }
@@ -241,7 +342,7 @@ public final class BackendClient: @unchecked Sendable {
         return found ? (remaining, total, used, true) : nil
     }
 
-    func applyQuotaPayload(_ data: [String: Any], to session: RandomIPSession) -> RandomIPSession {
+    func applyQuotaPayload(_ data: [String: Any], to session: RandomIPSession) throws -> RandomIPSession {
         var updated = session
         if let quota = quotaFields(data) {
             updated.remainingQuota = quota.remaining
@@ -249,8 +350,7 @@ public final class BackendClient: @unchecked Sendable {
             updated.usedQuota = quota.used
             updated.quotaKnown = quota.known
         }
-        store.setSession(updated)
-        return updated
+        return try store.setSession(updated, replacing: session)
     }
 
     /// 把会话响应落库（校验 user_id，保留已有令牌）。
@@ -258,15 +358,14 @@ public final class BackendClient: @unchecked Sendable {
     func storeSession(from payload: [String: Any], fallback: RandomIPSession) throws -> RandomIPSession {
         let session = parseSessionPayload(payload, fallback: fallback)
         guard session.userId > 0 else { throw RandomIPAuthError.invalidResponse }
-        store.setSession(session)
-        return session
+        return try store.setSession(session, replacing: fallback)
     }
 
     /// 对标 ensure_authenticated_session_async：有令牌直接用，
     /// 旧会话用 user_id 换令牌，全新设备尝试领取（服务端停止发放会返回明确错误）。
     @discardableResult
     public func ensureSession() async throws -> RandomIPSession {
-        let current = store.readSession()
+        let current = try store.checkedSession()
         if !current.token.isEmpty { return current }
         var body: [String: Any] = [:]
         if current.userId > 0 { body["user_id"] = current.userId }
@@ -296,7 +395,7 @@ public final class BackendClient: @unchecked Sendable {
             if case .serverDetail(let detail) = error, detail.lowercased().contains("invalid_access_token") {
                 var cleared = current
                 cleared.token = ""
-                store.setSession(cleared)
+                try store.setSession(cleared, replacing: current)
                 return try await ensureSession()
             }
             throw error
@@ -304,7 +403,7 @@ public final class BackendClient: @unchecked Sendable {
     }
 
     func requireAuthenticatedSession() throws -> RandomIPSession {
-        let session = store.readSession()
+        let session = try store.checkedSession()
         guard session.isComplete else { throw RandomIPAuthError.notAuthenticated }
         return session
     }
@@ -367,7 +466,7 @@ public final class BackendClient: @unchecked Sendable {
         guard let item = extractProxyItem(data) else {
             throw RandomIPAuthError.invalidResponse
         }
-        _ = applyQuotaPayload(data, to: session)
+        _ = try applyQuotaPayload(data, to: session)
         return ExtractedProxy(
             host: item["host"] as? String ?? "",
             port: item["port"] as? Int ?? 0,
@@ -380,39 +479,51 @@ public final class BackendClient: @unchecked Sendable {
     /// 对标 redeem_card_async：卡密激活（无令牌时）或充值（有令牌时）。
     /// 激活路径由客户端生成 64 位 hex `activation_token`，服务端回显的 access_token 必须一致。
     public func redeemCard(cardCode: String) async throws -> (redeemed: Bool, remaining: Double, detail: String) {
-        let current = store.readSession()
-        let activating = current.token.isEmpty
-        let normalized = cardCode.trimmingCharacters(in: .whitespaces)
-        var body: [String: Any] = ["card_code": normalized]
-        var activationToken = ""
-        if activating {
-            activationToken = Self.randomHexToken()
-            body["activation_token"] = activationToken
-            if current.userId > 0 { body["user_id"] = current.userId }
+        let normalized = cardCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.range(of: #"^[a-z0-9]{16}$"#, options: .regularExpression) != nil else {
+            throw RandomIPAuthError.serverDetail("invalid_redeem_card_code")
         }
-        let payload = try await postJSON(
-            cardRedeemEndpoint, body: body, accessToken: activating ? "" : nil
-        )
-        let updated: RandomIPSession
-        if activating {
-            let token = extractAccessToken(payload, expected: activationToken)
-            // 返回了 access_token 就必须与本地 activation_token 一致（对齐官方校验）
-            if token.isEmpty && !JSONCoercion.asTrimmedString(payload["access_token"]).isEmpty {
-                throw RandomIPAuthError.serverDetail("invalid_response:access_token")
+        try store.beginRedemption()
+        defer { store.endRedemption() }
+
+        var current = try store.checkedSession()
+        if current.userId > 0 && current.token.isEmpty {
+            do {
+                current = try await ensureSession()
+                guard current.isReady else { throw RandomIPAuthError.invalidResponse }
+            } catch RandomIPAuthError.serverDetail("invalid_user_id") {
+                current = try store.checkedSession()
             }
-            var session = parseSessionPayload(payload, fallback: current)
-            if !token.isEmpty { session.token = token }
-            guard session.userId > 0 else { throw RandomIPAuthError.invalidResponse }
-            store.setSession(session)
-            updated = session
-        } else {
-            updated = applyQuotaPayload(payload, to: current)
         }
-        return (
-            JSONCoercion.asBool(payload["redeemed"]),
-            updated.remainingQuota,
-            JSONCoercion.asTrimmedString(payload["detail"])
+
+        if current.isReady, current.credentialKey == nil {
+            current = try store.setSession(current, replacing: current)
+        }
+
+        var body: [String: Any] = ["card_code": normalized]
+        let device = store.deviceId
+        let activationToken = current.isReady ? nil : try store.activationToken(for: device)
+        if let activationToken { body["activation_token"] = activationToken }
+        let payload = try await postJSON(
+            cardRedeemEndpoint, body: body, accessToken: activationToken == nil ? current.token : ""
         )
+        guard let redeemed = payload["redeemed"] as? Bool else { throw RandomIPAuthError.invalidResponse }
+        let detail = JSONCoercion.asTrimmedString(payload["detail"])
+        let updated: RandomIPSession
+        if let activationToken {
+            guard payload["access_token"] as? String == activationToken,
+                  payload["token_type"] as? String == "Bearer",
+                  JSONCoercion.asInt(payload["user_id"]) > 0 else {
+                throw RandomIPAuthError.invalidResponse
+            }
+            let candidate = parseSessionPayload(payload, fallback: RandomIPSession())
+            guard candidate.deviceId == device else { throw RandomIPAuthError.sessionChanged }
+            updated = try store.setSession(candidate, replacing: current, activated: true)
+        } else {
+            guard redeemed else { throw RandomIPAuthError.serverDetail(detail.isEmpty ? "卡密无效" : detail) }
+            updated = try applyQuotaPayload(payload, to: current)
+        }
+        return (redeemed, updated.remainingQuota, detail)
     }
 
     /// 生成 64 位十六进制激活令牌，对齐官方 `secrets.token_hex(32)`。
