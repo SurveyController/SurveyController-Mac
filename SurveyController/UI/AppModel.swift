@@ -232,7 +232,10 @@ public final class AppModel {
     private var engine: RunEngine?
     private var engineTask: Task<Void, Never>?
 
-    public init() {
+    private let backend: BackendClient
+
+    public init(backend: BackendClient = .shared) {
+        self.backend = backend
         loadSavedConfigIfAvailable()
         refreshQuotaFromStore()
     }
@@ -516,7 +519,7 @@ public final class AppModel {
         quotaLoading = true
         defer { quotaLoading = false }
         do {
-            let session = try await BackendClient.shared.ensureSession()
+            let session = try await backend.ensureSession()
             await syncQuotaFromServer(silent: true)
             showToast(session.isReady ? "随机IP账号已激活" : "账号已恢复，但未获得登录凭据，请重试")
         } catch {
@@ -527,9 +530,9 @@ public final class AppModel {
     public func syncQuotaFromServer(silent: Bool = false) async {
         quotaLoading = true
         defer { quotaLoading = false }
-        guard BackendClient.shared.store.hasAuthenticatedSession else { return }
+        guard backend.store.hasAuthenticatedSession else { return }
         do {
-            _ = try await BackendClient.shared.syncQuotaFromServer()
+            _ = try await backend.syncQuotaFromServer()
             refreshQuotaFromStore()
         } catch {
             if !silent {
@@ -539,13 +542,14 @@ public final class AppModel {
     }
 
     public func refreshQuotaFromStore() {
-        let snapshot = RandomIPSessionStore.shared.quotaSnapshot()
+        let snapshot = backend.store.quotaSnapshot()
         quotaRemaining = snapshot.remaining
         quotaTotal = snapshot.total
         quotaKnown = snapshot.known
     }
 
     public func redeemCard() async {
+        guard !quotaLoading else { return }
         let code = redeemCardCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !code.isEmpty else {
             showToast("请输入卡密")
@@ -554,13 +558,13 @@ public final class AppModel {
         quotaLoading = true
         defer { quotaLoading = false }
         do {
-            let result = try await BackendClient.shared.redeemCard(cardCode: code)
+            let result = try await backend.redeemCard(cardCode: code)
+            redeemCardCode = ""
+            refreshQuotaFromStore()
             if result.redeemed {
                 showToast("兑换成功，剩余额度 \(result.remaining)")
-                redeemCardCode = ""
-                refreshQuotaFromStore()
             } else {
-                showToast("兑换失败：\(result.detail.isEmpty ? "卡密无效" : result.detail)")
+                showToast("已恢复上次兑换的账户，额度未重复增加")
             }
         } catch {
             showToast("兑换失败：\(error.localizedDescription)")

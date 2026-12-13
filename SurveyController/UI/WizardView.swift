@@ -497,7 +497,8 @@ struct NetworkStepView: View {
                         HStack(spacing: 10) {
                             Button("激活 / 领取") { Task { await model.activateTrial() } }
                                 .disabled(model.quotaLoading || model.isRunning)
-                            TextField("卡密", text: $model.redeemCardCode)
+                            SecureField("卡密", text: $model.redeemCardCode)
+                                .disabled(model.quotaLoading || model.isRunning)
                                 .textFieldStyle(.roundedBorder)
                                 .frame(maxWidth: 200)
                             Button("兑换") { Task { await model.redeemCard() } }
