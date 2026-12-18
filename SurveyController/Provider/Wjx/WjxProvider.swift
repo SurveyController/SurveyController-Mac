@@ -6,6 +6,7 @@ import Foundation
 public struct WjxParseResult: @unchecked Sendable {
     public let title: String
     public let questions: [SurveyQuestionMeta]
+    public let allowWeixin: Bool?
 }
 
 public enum WjxProvider {
@@ -40,13 +41,13 @@ public enum WjxProvider {
                                        userInfo: [NSLocalizedDescriptionKey: "问卷星页面内容为空"])
         }
 
-        try WjxHtmlParser.raiseWjxPageStateErrors(html)
+        let allowWeixin = try WjxHtmlParser.checkPageAndReadWeixinFlag(html)
         let parsedQuestions = try WjxHtmlParser.parseSurveyQuestions(fromHtml: html)
         let questions = try await WjxMultilevel.loadOptions(
             parsedQuestions, html: html, url: normalizedUrl, client: client
         )
         let title = WjxHtmlParser.extractSurveyTitle(fromHtml: html) ?? "问卷星问卷"
-        return WjxParseResult(title: title, questions: questions)
+        return WjxParseResult(title: title, questions: questions, allowWeixin: allowWeixin)
     }
 
     // MARK: - 提交（对标 brush_wjx_http）

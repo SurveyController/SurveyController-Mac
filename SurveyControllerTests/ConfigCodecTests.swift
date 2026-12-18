@@ -361,7 +361,8 @@ final class ConfigCodecTests: XCTestCase {
     func test_normalize_target_alpha_clamps_to_valid_range() {
         XCTAssertEqual(normalizeTargetAlpha(0.99), 0.95)
         XCTAssertEqual(normalizeTargetAlpha(0.1), 0.60)
-        XCTAssertEqual(normalizeTargetAlpha(nil), 0.85)
+        XCTAssertEqual(normalizeTargetAlpha(nil), 0.75)
+        XCTAssertEqual(normalizeTargetAlpha(0.85), 0.85)
         XCTAssertEqual(normalizeTargetAlpha("0.9"), 0.9)
     }
 

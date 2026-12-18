@@ -33,9 +33,9 @@ enum CredamoProvider {
     static func parseSurvey(url: String, client: HTTPClient) async throws -> SurveyDefinition {
         let endpoint = try Endpoint(url: url)
         let detail = try await fetchDetail(endpoint, userAgent: nil, client: client)
-        let questions = standardize(rawQuestions(detail))
+        let questions = try standardize(rawQuestions(detail))
         guard !questions.isEmpty else { throw SurveyProviderUnavailableAtRuntimeError("见数详情未返回题目") }
-        let title = detail.firstText("surveyTitle", "title", "name", "projectName")
+        let title = detail.firstText("surveyName", "surveyTitle", "title", "name", "projectName")
         let nested = detail.object("survey").firstText("surveyTitle", "title", "name")
         return SurveyDefinition(
             provider: .credamo,
@@ -49,7 +49,11 @@ enum CredamoProvider {
         let endpoint = try Endpoint(url: config.url)
         let detail = try await fetchDetail(endpoint, userAgent: context.userAgent, client: client)
         let raw = rawQuestions(detail)
-        let records = try await ProviderRegistry.answers(for: standardize(raw), context: &context, client: client)
+        let current = try standardize(raw)
+        if let issue = HttpLogicPlanner.fallbackIssue(current) {
+            throw SurveyProviderUnavailableAtRuntimeError(issue.message)
+        }
+        let records = try await ProviderRegistry.answers(for: current, context: &context, client: client)
         let byID = Dictionary(raw.map { ($0.firstText("questionId", "qstId", "id"), $0) }, uniquingKeysWith: { first, _ in first })
         let duration = max(1, Int((1000 * AnswerDurationSampler.sampleSeconds(config.answerDurationRangeSeconds, rng: context.rng)).rounded()))
         let timeCode = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -102,7 +106,13 @@ enum CredamoProvider {
             "\(endpoint.origin)/v1/survey/noauth/detail/get/\(endpoint.shortID)",
             headers: headers(endpoint, userAgent: userAgent)
         )
-        return try unwrap(ProviderJSONResponse.parse(response))
+        let detail = try unwrap(ProviderJSONResponse.parse(response))
+        try checkAvailability(detail)
+        return detail
+    }
+
+    static func checkAvailability(_ detail: ProviderJSON) throws {
+        if detail.integerField("surveyStatus") == 1 { throw SurveyPausedError("见数问卷已暂停") }
     }
 
     private static func unwrap(_ payload: ProviderJSON) throws -> ProviderJSON {
@@ -150,12 +160,16 @@ enum CredamoProvider {
         return questions
     }
 
-    static func standardize(_ raw: [ProviderJSON]) -> [SurveyQuestionMeta] {
-        raw.enumerated().map { offset, question in
+    static func standardize(_ raw: [ProviderJSON]) throws -> [SurveyQuestionMeta] {
+        let numbers = raw.enumerated().map { offset, question in
+            let label = question.firstText("qstNo", "questionNo", "qstNum", "sortNo")
+            return max(1, Int(label.drop(while: { !$0.isNumber }).prefix(while: \.isNumber)) ?? offset + 1)
+        }
+        let ordered = zip(numbers, numbers.dropFirst()).allSatisfy { $0 < $1 } && numbers.last != Int.max
+        var questions = raw.enumerated().map { offset, question in
             let type = question.int("questionType")
             let selector = question.int("selector")
-            let qstNo = question.firstText("qstNo", "questionNo", "qstNum")
-            let number = Int(qstNo.filter(\.isNumber)) ?? offset + 1
+            let number = ordered ? numbers[offset] : offset + 1
             let nativeID = question.firstText("questionId", "qstId", "id")
             let providerType: String
             let typeCode: String
@@ -184,7 +198,7 @@ enum CredamoProvider {
             }
             let title = question.firstText("qstTitle", "qstName", "questionTitle", "questionName", "title", "name", "content", "display")
             return SurveyQuestionMeta(
-                num: number, title: ProviderJSONResponse.normalizedText(title), displayNum: number,
+                num: number, title: ProviderJSONResponse.normalizedText(title), displayNum: numbers[offset],
                 description: ProviderJSONResponse.normalizedText(question.firstText("tip", "tips", "remark", "description")),
                 typeCode: typeCode, options: optionTexts.count, rows: max(1, rowTexts.count), rowTexts: rowTexts,
                 page: max(1, question.int("page", default: question.int("pageNo", default: 1))),
@@ -194,9 +208,11 @@ enum CredamoProvider {
                 provider: .credamo, providerQuestionId: nativeID,
                 providerType: providerType, unsupported: typeCode == "0" || nativeID.isEmpty || hasLogic,
                 unsupportedReason: hasLogic ? "包含尚未解析的问卷逻辑" : (typeCode == "0" ? "暂不支持见数题型：\(providerType)" : ""),
-                required: question.flag("required") || question.flag("mustAnswer")
+                required: question.flag("required") || question.flag("mustAnswer") || question.object("setting").flag("isForceResponse")
             )
         }
+        try CredamoLogic.attach(&questions, raw: raw)
+        return questions
     }
 
     static func encode(_ question: ProviderJSON, action: AnswerAction) throws -> ProviderJSON {

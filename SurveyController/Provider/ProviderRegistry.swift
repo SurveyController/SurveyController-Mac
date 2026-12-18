@@ -9,7 +9,10 @@ enum ProviderRegistry {
         switch ProviderType.detectProvider(url) {
         case .wjx:
             let result = try await WjxProvider.parseSurvey(url: url, client: client)
-            return SurveyDefinition(provider: .wjx, title: result.title, questions: result.questions.filter { !$0.isDescription })
+            return SurveyDefinition(
+                provider: .wjx, title: result.title, questions: result.questions.filter { !$0.isDescription },
+                allowWeixin: result.allowWeixin
+            )
         case .qq:
             return try await TencentProvider.parseSurvey(url: url, client: client)
         case .credamo:
@@ -77,6 +80,11 @@ typealias ProviderJSON = [String: Any]
 extension Dictionary where Key == String, Value == Any {
     func text(_ key: String) -> String { JSONCoercion.asTrimmedString(self[key]) }
     func int(_ key: String, default fallback: Int = 0) -> Int { JSONCoercion.asInt(self[key], default: fallback) }
+    func integerField(_ key: String) -> Int? {
+        guard let number = self[key] as? NSNumber,
+              ["i", "q", "s", "l"].contains(String(cString: number.objCType)) else { return nil }
+        return number as? Int
+    }
     func flag(_ key: String) -> Bool { JSONCoercion.asBool(self[key]) }
     func object(_ key: String) -> ProviderJSON { self[key] as? ProviderJSON ?? [:] }
     func objects(_ key: String) -> [ProviderJSON] { self[key] as? [ProviderJSON] ?? [] }

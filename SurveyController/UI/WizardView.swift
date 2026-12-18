@@ -50,6 +50,8 @@ struct WizardView: View {
                 } label: {
                     Label("上一步", systemImage: "chevron.left")
                 }
+                .keyboardShortcut("[", modifiers: .command)
+                .help("上一步 ⌘[")
                 .disabled(model.isRunning)
             }
             Spacer()
@@ -108,6 +110,8 @@ struct WizardView: View {
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
                 .tint(StudioStyle.accent)
+                .keyboardShortcut("]", modifiers: .command)
+                .help("下一步 ⌘]")
                 .disabled(model.isRunning || !model.currentStepValid)
             }
         }
@@ -153,6 +157,8 @@ struct SurveyStepView: View {
                 HStack(spacing: 13) {
                     sourceButton("从二维码图片导入", detail: "读取图片里的问卷链接", icon: "qrcode", action: importQRImage)
                     sourceButton("导入配置", detail: "恢复已保存的 JSON 配置", icon: "tray.and.arrow.down", action: importConfig)
+                        .keyboardShortcut("o", modifiers: .command)
+                        .help("导入配置 ⌘O")
                 }
                 .disabled(model.isRunning)
             }
@@ -421,6 +427,19 @@ struct TaskStepView: View {
                 Button("选择 Excel 文件…") { chooseReverseFillFile() }
                 if let spec = model.reverseFillSpec {
                     Text("\(spec.samples.count) 个可用样本，共 \(spec.totalRows) 行")
+                    let partial = spec.partiallyCovered
+                    let full = spec.answerCounts.count - partial.count
+                    Text("\(full) 题由 Excel 完整提供，\(partial.count) 题同时使用 Excel 和题目配置")
+                        .foregroundStyle(.secondary)
+                    if !partial.isEmpty {
+                        DisclosureGroup("查看哪些题需要补填") {
+                            ForEach(partial, id: \.self) { number in
+                                let missing = spec.samples.count - (spec.answerCounts[number] ?? 0)
+                                Text("第 \(number) 题有 \(missing) 个样本使用题目配置")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
                     if !spec.unmatched.isEmpty {
                         Text("未匹配的题号：\(spec.unmatched.map(String.init).joined(separator: "、"))")
                             .foregroundStyle(.secondary)
@@ -436,7 +455,7 @@ struct TaskStepView: View {
                 }
             }
         }
-       .onChange(of: model.runtimeConfig.reverseFillFormat) { Task { await model.reloadReverseFill() } }
+        .onChange(of: model.runtimeConfig.reverseFillFormat) { Task { await model.reloadReverseFill() } }
         .onChange(of: model.runtimeConfig.reverseFillStartRow) { Task { await model.reloadReverseFill() } }
     }
 
@@ -662,6 +681,8 @@ struct CheckStepView: View {
                 } label: {
                     Label("导出配置", systemImage: "square.and.arrow.up")
                 }
+                .keyboardShortcut("s", modifiers: .command)
+                .help("导出配置 ⌘S")
             }
             .padding(.horizontal, 26)
             .padding(.vertical, 8)

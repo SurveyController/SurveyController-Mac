@@ -266,6 +266,10 @@ public final class AppModel {
             surveyTitle = result.title
             runtimeConfig.surveyProvider = result.provider
             runtimeConfig.surveyTitle = result.title
+            runtimeConfig.allowWeixin = result.allowWeixin
+            reverseFillSpec = nil
+            reverseFillURL = nil
+            runtimeConfig.reverseFillSourcePath = ""
             runtimeConfig.questionsInfo = result.questions
             runtimeConfig.questionEntries = DefaultQuestionEntries.build(from: result.questions)
             let (sanitized, stats) = sanitizeAnswerRules(runtimeConfig.answerRules, questionsInfo: result.questions)
@@ -314,10 +318,18 @@ public final class AppModel {
             report.errors.append("没有可用的作答配置")
         }
 
+        if surveyProvider == .wjx && runtimeConfig.allowWeixin == true {
+            report.warnings.append("该问卷仅限微信内作答，请在微信中打开原链接")
+        }
         if runtimeConfig.reverseFillEnabled {
             if surveyProvider != .wjx {
                 report.errors.append("Excel 反填仅支持问卷星")
             } else if let reverseFillSpec, !reverseFillSpec.samples.isEmpty {
+                let partial = reverseFillSpec.partiallyCovered
+                if !partial.isEmpty {
+                    let numbers = partial.map(String.init).joined(separator: "、")
+                    report.warnings.append("第 \(numbers) 题有空白单元格，对应样本将使用题目配置")
+                }
                 if reverseFillSpec.samples.count < runtimeConfig.target {
                     report.errors.append("反填样本少于目标份数")
                 }
@@ -378,6 +390,8 @@ public final class AppModel {
         }
         if effectiveAI(for: runtimeConfig) == nil {
             for entry in entries {
+                if runtimeConfig.reverseFillEnabled, let number = entry.questionNum,
+                   reverseFillSpec?.covers(number) == true { continue }
                 let needsAI = entry.aiEnabled || entry.multiTextBlankAiFlags.contains(true)
                     || (entry.optionFillTexts ?? []).contains {
                         if let choices = $0 as? [String] { return choices.contains(optionFillAiToken) }
@@ -708,6 +722,7 @@ public final class AppModel {
         let generation = parseGeneration
         reverseFillGeneration += 1
         let loadGeneration = reverseFillGeneration
+        reverseFillSpec = nil
         let questions = runtimeConfig.questionsInfo
         let entries = runtimeConfig.questionEntries
         let format = runtimeConfig.reverseFillFormat
@@ -718,15 +733,19 @@ public final class AppModel {
                 return ReverseFillSpec.build(rows: rows, questions: questions, entries: entries, format: format, startRow: startRow)
             }.value
             guard generation == parseGeneration, loadGeneration == reverseFillGeneration else { return }
-            reverseFillURL = url
-            reverseFillSpec = spec
-            runtimeConfig.reverseFillSourcePath = url.path
-            runtimeConfig.reverseFillEnabled = !spec.samples.isEmpty
-            if !spec.samples.isEmpty { runtimeConfig.target = spec.samples.count }
+            applyReverseFill(spec, from: url)
         } catch {
             guard generation == parseGeneration, loadGeneration == reverseFillGeneration else { return }
             showToast(error.localizedDescription)
         }
+    }
+
+    func applyReverseFill(_ spec: ReverseFillSpec, from url: URL) {
+        reverseFillURL = url
+        reverseFillSpec = spec
+        runtimeConfig.reverseFillSourcePath = url.path
+        runtimeConfig.reverseFillEnabled = !spec.samples.isEmpty
+        if !spec.samples.isEmpty { runtimeConfig.target = spec.samples.count }
     }
 
     func saveAISettings() {

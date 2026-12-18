@@ -10,6 +10,25 @@ struct ReverseFillSpec: Sendable {
     let samples: [ReverseFillSample]
     let unmatched: [Int]
     let invalidRows: [Int]
+    let answerCounts: [Int: Int]
+
+    init(totalRows: Int, samples: [ReverseFillSample], unmatched: [Int], invalidRows: [Int]) {
+        self.totalRows = totalRows
+        self.samples = samples
+        self.unmatched = unmatched
+        self.invalidRows = invalidRows
+        self.answerCounts = samples.reduce(into: [:]) { counts, row in
+            for question in row.answers.keys { counts[question, default: 0] += 1 }
+        }
+    }
+
+    func covers(_ number: Int) -> Bool {
+        !samples.isEmpty && answerCounts[number] == samples.count
+    }
+
+    var partiallyCovered: [Int] {
+        answerCounts.keys.filter { !covers($0) }.sorted()
+    }
 
     static func build(
         rows: [[Int: String]],

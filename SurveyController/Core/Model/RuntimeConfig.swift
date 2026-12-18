@@ -11,6 +11,7 @@ public let reverseFillFormats: Set<String> = [
     reverseFillFormatAuto, reverseFillFormatWjxSequence, reverseFillFormatWjxScore, reverseFillFormatWjxText,
 ]
 
+public let defaultTargetAlpha = 0.75
 public let defaultAnswerDurationRangeSeconds = (60, 120)
 public let maxAnswerDurationSeconds = 30 * 60
 
@@ -18,6 +19,7 @@ public let maxAnswerDurationSeconds = 30 * 60
 public struct RuntimeConfig: @unchecked Sendable {
     public var url: String = ""
     public var surveyTitle: String = ""
+    public var allowWeixin: Bool?
     public var surveyProvider: SurveyProvider = .wjx
     public var target: Int = 1
     public var threads: Int = 1
@@ -45,7 +47,7 @@ public struct RuntimeConfig: @unchecked Sendable {
     public var failStopEnabled: Bool = true
     public var pauseOnAliyunCaptcha: Bool = true
     public var reliabilityModeEnabled: Bool = true
-    public var psychoTargetAlpha: Double = 0.85
+    public var psychoTargetAlpha: Double = defaultTargetAlpha
     public var aiMode: String = "provider"
     public var aiProvider: String = "custom"
     public var aiApiKey: String = ""
@@ -71,7 +73,7 @@ public struct RuntimeConfig: @unchecked Sendable {
 }
 
 /// 对标 normalize_target_alpha（psychometric.py）：夹紧到 [0.60, 0.95]。
-public func normalizeTargetAlpha(_ value: Any?, default defaultValue: Double = 0.85) -> Double {
+public func normalizeTargetAlpha(_ value: Any?, default defaultValue: Double = defaultTargetAlpha) -> Double {
     let minAlpha = 0.60
     let maxAlpha = 0.95
     var alpha = JSONCoercion.asDouble(value, default: defaultValue)

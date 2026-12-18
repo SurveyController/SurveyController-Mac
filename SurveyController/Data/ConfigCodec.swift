@@ -48,7 +48,7 @@ public enum ConfigCodec {
     ]
 
     static let runtimeConfigFields: Set<String> = [
-        "schema_version", "config_schema_version", "url", "survey_title", "survey_provider", "target", "threads", "submit_interval",
+        "schema_version", "config_schema_version", "url", "survey_title", "survey_provider", "allow_weixin", "target", "threads", "submit_interval",
         "answer_duration", "answer_datetime_window", "random_ip_enabled", "proxy_source",
         "custom_proxy_api", "proxy_area_code", "stop_on_proxy_reuse", "random_ua_enabled", "random_ua_ratios",
         "fail_stop_enabled", "pause_on_aliyun_captcha", "reliability_mode_enabled",
@@ -253,6 +253,9 @@ public enum ConfigCodec {
             JSONCoercion.asString(raw["survey_provider"]),
             default: ProviderType.detectProvider(config.url)
         )
+        if let value = raw["allow_weixin"] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() {
+            config.allowWeixin = value.boolValue
+        }
         config.target = JSONCoercion.asInt(raw["target"], default: 1)
         config.threads = JSONCoercion.asInt(raw["threads"], default: 1)
         config.submitInterval = tuplePair(raw["submit_interval"])
@@ -408,6 +411,7 @@ public enum ConfigCodec {
             "question_entries": config.questionEntries.map(serializeQuestionEntry),
             "questions_info": serializeSurveyQuestionMetas(config.questionsInfo),
         ]
+        if let flag = config.allowWeixin { payload["allow_weixin"] = flag }
         if includeSecrets && !config.aiApiKey.isEmpty { payload["ai_api_key"] = config.aiApiKey }
         return payload
     }

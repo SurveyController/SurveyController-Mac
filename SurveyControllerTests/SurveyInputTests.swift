@@ -41,6 +41,37 @@ final class SurveyInputTests: XCTestCase {
         XCTAssertEqual(rows, [[1: "1.选项"], [:], [1: "唯一选项"]])
     }
 
+    @MainActor
+    func testReverseFillRequiresAIOnlyWhenAnAnswerIsMissing() {
+        let model = AppModel()
+        model.runtimeConfig = RuntimeConfig()
+        model.aiSettings = AISettings()
+        model.parsePhase = .ready
+        model.surveyProvider = .wjx
+        let questions = [
+            SurveyQuestionMeta(num: 1, title: "地点", typeCode: "1", textInputs: 1),
+            SurveyQuestionMeta(num: 2, title: "说明", typeCode: "1", textInputs: 1),
+        ]
+        let entries = [
+            QuestionEntry(questionType: "text", texts: ["备用"], questionNum: 1, aiEnabled: true),
+            QuestionEntry(questionType: "text", texts: ["备用"], questionNum: 2),
+        ]
+        model.runtimeConfig.questionsInfo = questions
+        model.runtimeConfig.questionEntries = entries
+        let rows = [[0: "1.地点", 1: "2.说明"], [0: "甲", 1: "备注"], [1: "第二行"]]
+        for count in [2, 3] {
+            let spec = ReverseFillSpec.build(rows: Array(rows.prefix(count)), questions: questions,
+                                             entries: entries, format: reverseFillFormatAuto, startRow: 2)
+            model.applyReverseFill(spec, from: URL(fileURLWithPath: "/example.xlsx"))
+            XCTAssertEqual(spec.covers(1), count == 2)
+            XCTAssertEqual(spec.partiallyCovered, count == 2 ? [] : [1])
+            XCTAssertEqual(model.preflight.errors.contains { $0.contains("需要 AI") }, count == 3)
+            XCTAssertTrue(model.runtimeConfig.questionEntries[0].aiEnabled)
+            model.runtimeConfig.reverseFillEnabled = false
+            XCTAssertTrue(model.preflight.errors.contains { $0.contains("需要 AI") })
+        }
+    }
+
     func test_reverse_fill_matches_numbered_columns_and_drops_invalid_rows() {
         let question = SurveyQuestionMeta(num: 1, title: "多选题", typeCode: "4", options: 2, optionTexts: ["A", "B"])
         let spec = ReverseFillSpec.build(

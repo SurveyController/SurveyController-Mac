@@ -35,7 +35,7 @@ struct AboutScreen: View {
                         .font(.title2.bold())
                     versionBadge
                 }
-                Text("一站式问卷自动化处理程序 macOS 端 · 对齐官方 v\(AppVersion.alignedOfficialVersion)")
+                Text("一站式问卷自动化处理程序 macOS 端 · 跟进官方 v\(AppVersion.alignedOfficialVersion)")
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     Button {

@@ -76,7 +76,7 @@ public enum HttpLogicPlanner {
                 if sourceQuestionNum <= 0 {
                     return (questionNum, "第\(questionNum)题显隐条件缺少来源题号")
                 }
-                if sourceQuestionNum >= questionNum {
+                if sourceQuestionNum == questionNum || (sourceQuestionNum > questionNum && !condition.flag("evaluate_in_order")) {
                     return (questionNum, "第\(questionNum)题显隐条件依赖未来题目")
                 }
                 if !supportedConditionModes.contains(conditionMode) {
@@ -89,7 +89,7 @@ public enum HttpLogicPlanner {
                 let conditionMode = JSONCoercion.asTrimmedString(target["condition_mode"]).isEmpty
                     ? "selected"
                     : JSONCoercion.asTrimmedString(target["condition_mode"])
-                if targetQuestionNum <= questionNum {
+                if targetQuestionNum == questionNum || (targetQuestionNum < questionNum && !target.flag("evaluate_in_order")) {
                     return (questionNum, "第\(questionNum)题控制显示规则存在回跳")
                 }
                 if !supportedConditionModes.contains(conditionMode) {
@@ -167,28 +167,36 @@ public enum HttpLogicPlanner {
     /// 对标 _resolve_jump_target：返回 (跳转目标, 是否终止作答)。
     static func resolveJumpTarget(
         _ question: SurveyQuestionMeta, _ action: AnswerAction
-    ) -> (target: Int?, terminates: Bool) {
-        let selectedIndices = actionSelectedIndices(action)
-        var unconditionalTarget: Int? = nil
-        var unconditionalTerminates = false
-
-        for rule in question.jumpRules {
-            let jumpTarget = JSONCoercion.asInt(rule["jumpto"])
-            if jumpTarget <= 0 { continue }
-            let terminatesSurvey = jumpRuleTerminatesSurvey(rule)
-            let optionIndex = JSONCoercion.asInt(rule["option_index"])
-            if optionIndex < 0 {
-                if unconditionalTarget == nil {
-                    unconditionalTarget = jumpTarget
-                    unconditionalTerminates = terminatesSurvey
-                }
-                continue
+    ) throws -> (target: Int?, terminates: Bool) {
+        let selected = actionSelectedIndices(action)
+        var fallback: ProviderJSON?
+        func destination(_ rule: ProviderJSON) throws -> (Int, Bool) {
+            if rule.flag("rejects_survey") {
+                throw SurveyProviderStatusError("第\(question.num)题触发问卷拒收规则")
             }
-            if selectedIndices.contains(optionIndex) {
-                return (jumpTarget, terminatesSurvey)
-            }
+            return (rule.int("jumpto"), jumpRuleTerminatesSurvey(rule))
         }
-        return (unconditionalTarget, unconditionalTerminates)
+        for rule in question.jumpRules where rule.int("jumpto") > 0 {
+            let option = rule.int("option_index")
+            let mode = rule.text("condition_mode")
+            let matches: Bool
+            switch mode {
+            case "text_equals", "text_not_equals":
+                let answer = action.textValues.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }.joined(separator: "\n")
+                matches = (answer == rule["condition_value"] as? String) == (mode == "text_equals")
+            case "not_selected": matches = !selected.contains(option)
+            default:
+                if option < 0 {
+                    if fallback == nil { fallback = rule }
+                    continue
+                }
+                matches = selected.contains(option)
+            }
+            if matches { return try destination(rule) }
+        }
+        if let fallback { return try destination(fallback) }
+        return (nil, false)
     }
 
     /// 对标 build_http_logic_plan（同步版本：Swift 构建器不涉及 IO）。
@@ -235,7 +243,7 @@ public enum HttpLogicPlanner {
             actions.append(action)
 
             if respectJumpLogic {
-                let (jumpTarget, terminatesSurvey) = resolveJumpTarget(question, action)
+                let (jumpTarget, terminatesSurvey) = try resolveJumpTarget(question, action)
                 guard let jumpTarget else { continue }
                 if terminatesSurvey || jumpTarget > maxQuestionNum {
                     skippedQuestionNums.append(contentsOf: ordered.suffix(from: index + 1).map(\.num))

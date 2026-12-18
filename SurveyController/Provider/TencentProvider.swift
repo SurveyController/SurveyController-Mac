@@ -27,6 +27,16 @@ enum TencentProvider {
         func base(_ part: String) -> String { "\(TencentProvider.origin)/api/v2/respondent/surveys/\(survey)/\(part)" }
     }
 
+    static func checkAvailability(meta: ProviderJSON = [:], questions: ProviderJSON = [:]) throws {
+        if meta.integerField("status") == 3 { throw SurveyStoppedError("腾讯问卷已停止收集") }
+        if questions.integerField("code") == 20001 {
+            guard let seconds = meta.integerField("started_on"), (1..<253402272000).contains(seconds) else {
+                throw SurveyNotOpenError("腾讯问卷尚未开放")
+            }
+            throw SurveyTime.notOpen(Date(timeIntervalSince1970: Double(seconds)))
+        }
+    }
+
     static func parseSurvey(url: String, client: HTTPClient) async throws -> SurveyDefinition {
         let endpoint = try Endpoint(url)
         let headers = headers(endpoint, userAgent: nil)
@@ -35,8 +45,10 @@ enum TencentProvider {
         for locale in locales {
             do {
                 let meta = try await fetch("meta", endpoint: endpoint, headers: headers, locale: locale, client: client)
+                try checkAvailability(meta: meta)
                 let content = try await fetch("questions", endpoint: endpoint, headers: headers, locale: locale, client: client)
-                let questions = try standardize(content.objects("questions"))
+                try checkAvailability(meta: meta, questions: content)
+                let questions = try standardize(content.objects("questions"), rule: meta["rule"])
                 if !questions.isEmpty {
                     return SurveyDefinition(
                         provider: .qq,
@@ -44,6 +56,12 @@ enum TencentProvider {
                         questions: questions
                     )
                 }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as SurveyStoppedError {
+                throw error
+            } catch let error as SurveyNotOpenError {
+                throw error
             } catch {
                 latestError = error
             }
@@ -59,6 +77,7 @@ enum TencentProvider {
         let sessionID = session.text("answer_session_id")
         if !sessionID.isEmpty { headers["X-Answer-Session"] = sessionID }
         let questions = try await fetch("questions", endpoint: endpoint, headers: headers, locale: "zhs", client: client)
+        try checkAvailability(questions: questions)
         let raw = questions.objects("questions")
         let records = try await ProviderRegistry.answers(for: standardize(raw), context: &context, client: client)
         let byID = Dictionary(raw.map { ($0.text("id"), $0) }, uniquingKeysWith: { first, _ in first })
@@ -146,7 +165,7 @@ enum TencentProvider {
         return data
     }
 
-    static func standardize(_ raw: [ProviderJSON]) throws -> [SurveyQuestionMeta] {
+    static func standardize(_ raw: [ProviderJSON], rule: Any? = nil) throws -> [SurveyQuestionMeta] {
         var pages: [String: Int] = [:]
         var result: [SurveyQuestionMeta] = []
         for question in raw {
@@ -199,7 +218,7 @@ enum TencentProvider {
                 required: question.flag("required")
             ))
         }
-        return TencentLogic.attach(result, raw: raw)
+        return try TencentLogic.attach(result, raw: raw, rule: rule)
     }
 
     static func encode(_ question: ProviderJSON, action: AnswerAction) throws -> [ProviderJSON] {

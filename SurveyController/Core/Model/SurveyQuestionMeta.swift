@@ -5,10 +5,11 @@ import Foundation
 import CryptoKit
 
 public let logicParseStatusComplete = "complete"
+public let logicParseStatusIncomplete = "incomplete"
 public let logicParseStatusNone = "none"
 public let logicParseStatusUnknown = "unknown"
 
-private let validLogicParseStatuses: Set<String> = [logicParseStatusComplete, logicParseStatusNone, logicParseStatusUnknown]
+private let validLogicParseStatuses: Set<String> = [logicParseStatusComplete, logicParseStatusIncomplete, logicParseStatusNone, logicParseStatusUnknown]
 private let terminateKeywords = ["结束作答", "结束答题", "结束填写", "终止作答", "停止作答"]
 
 /// 题目元数据（平台无关契约）。
@@ -221,8 +222,10 @@ public struct SurveyDefinition: @unchecked Sendable {
     public let provider: SurveyProvider
     public let title: String
     public let questions: [SurveyQuestionMeta]
+    public let allowWeixin: Bool?
 
-    public init(provider: SurveyProvider, title: String, questions: [Any]) {
+    public init(provider: SurveyProvider, title: String, questions: [Any], allowWeixin: Bool? = nil) {
+        self.allowWeixin = allowWeixin
         self.provider = ProviderType.normalizeProvider(provider.rawValue)
         self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         self.questions = ensureSurveyQuestionMetas(questions, defaultProvider: self.provider)
@@ -338,6 +341,9 @@ public enum QuestionMetaNormalizer {
         var normalizedRules: [[String: Any]] = []
         for rule in rules {
             var normalizedRule = rule
+            if normalizedRule["jumpto"] == nil, let legacy = normalizedRule.removeValue(forKey: "target_question") {
+                normalizedRule["jumpto"] = legacy
+            }
             if normalizedRule["terminates_survey"] == nil {
                 let optionText = JSONCoercion.asTrimmedString(normalizedRule["option_text"])
                 normalizedRule["terminates_survey"] = !optionText.isEmpty && terminateKeywords.contains { optionText.contains($0) }

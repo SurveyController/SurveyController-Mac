@@ -7,7 +7,8 @@ struct AnswerConfigEditor: View {
     @Bindable var model: AppModel
     @State private var search = ""
     @FocusState private var searchFocused: Bool
-    @State private var problemsOnly = false
+    private enum Filter { case all, logic, problems }
+    @State private var filter = Filter.all
 
     var body: some View {
         HSplitView {
@@ -25,10 +26,16 @@ struct AnswerConfigEditor: View {
         let questions = model.runtimeConfig.questionsInfo
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let issues = Set(model.preflight.questionTargets.values)
+        let dimensions = Dictionary(model.runtimeConfig.questionEntries.compactMap { entry -> (Int, String)? in
+            guard let number = entry.questionNum, let dimension = entry.dimension, !dimension.isEmpty else { return nil }
+            return (number, dimension)
+        }, uniquingKeysWith: { first, _ in first })
         let entries = questions.enumerated().filter { _, question in
-            let number = String(question.displayNum ?? question.num)
-            let matching = query.isEmpty || number == query || question.title.localizedCaseInsensitiveContains(query)
-            return matching && (!problemsOnly || issues.contains(question.num))
+            if filter == .problems && !issues.contains(question.num) { return false }
+            if filter == .logic && !HttpLogicPlanner.questionHasSurveyLogic(question) { return false }
+            return query.isEmpty || String(question.displayNum ?? question.num) == query || String(question.num) == query
+                || question.title.localizedCaseInsensitiveContains(query)
+                || dimensions[question.num]?.localizedCaseInsensitiveContains(query) == true
         }
 
         return VStack(alignment: .leading, spacing: 11) {
@@ -39,8 +46,14 @@ struct AnswerConfigEditor: View {
                     .foregroundStyle(StudioStyle.muted)
             }
             HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").foregroundStyle(StudioStyle.muted)
-                TextField("搜索题号或题目", text: $search)
+                Button { searchFocused = true } label: {
+                    Image(systemName: "magnifyingglass").foregroundStyle(StudioStyle.muted)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("f", modifiers: .command)
+                .help("搜索题目 ⌘F")
+                .accessibilityLabel("搜索题目")
+                TextField("搜索题号、题目或维度", text: $search)
                     .textFieldStyle(.plain)
                     .focused($searchFocused)
                 if !search.isEmpty {
@@ -55,9 +68,10 @@ struct AnswerConfigEditor: View {
             }
             .padding(9)
             .studioField(focused: searchFocused)
-            Picker("筛选题目", selection: $problemsOnly) {
-                Text("全部").tag(false)
-                Text("有问题").tag(true)
+            Picker("筛选题目", selection: $filter) {
+                Text("全部").tag(Filter.all)
+                Text("有逻辑").tag(Filter.logic)
+                Text("有问题").tag(Filter.problems)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -78,7 +92,8 @@ struct AnswerConfigEditor: View {
                                     Text(question.title.isEmpty ? "未命名题目" : question.title)
                                         .font(.subheadline.weight(.medium))
                                         .lineLimit(1)
-                                    Text(entryLabel(question))
+                                    Text([entryLabel(question), dimensions[question.num], logicLabel(question)]
+                                        .compactMap { $0 }.joined(separator: " · "))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -110,6 +125,14 @@ struct AnswerConfigEditor: View {
         .studioPanel(radius: 16)
     }
 
+    private func logicLabel(_ question: SurveyQuestionMeta) -> String? {
+        var labels: [String] = []
+        if question.hasJump { labels.append("跳题") }
+        if question.hasDisplayCondition { labels.append("条件显示") }
+        if question.hasDependentDisplayLogic { labels.append("控制显示") }
+        return labels.isEmpty ? nil : labels.joined(separator: " · ")
+    }
+
     private func entryLabel(_ question: SurveyQuestionMeta) -> String {
         let type = DefaultQuestionEntries.entryType(for: question)
         return ["single": "单选", "multiple": "多选", "scale": "量表", "score": "评分",
@@ -134,6 +157,14 @@ struct AnswerConfigEditor: View {
                         title: question.title.isEmpty ? "未命名题目" : question.title,
                         subtitle: "第 \(question.displayNum ?? question.num) 题 · \(entryLabel(question))"
                     )
+                    if model.runtimeConfig.reverseFillEnabled, let spec = model.reverseFillSpec,
+                       let count = spec.answerCounts[question.num] {
+                        let remaining = spec.samples.count - count
+                        Label(remaining == 0 ? "此题全部使用 Excel 答案，以下配置保留备用"
+                              : "此题有 \(count) 个样本使用 Excel，另有 \(remaining) 个样本使用以下配置",
+                              systemImage: "tablecells")
+                            .foregroundStyle(.secondary)
+                    }
                     CardView(title: "答案配置") { editor(for: question) }
                     answerStrategy(for: question)
                 }

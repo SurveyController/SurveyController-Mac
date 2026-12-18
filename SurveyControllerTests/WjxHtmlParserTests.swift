@@ -275,6 +275,7 @@ final class WjxHtmlParserTests: XCTestCase {
           </div>
           <div topic="2" type="1"><input type="text" verify="姓名"></div>
           <div topic="3" type="9" gapfill="1" style="display:none" relation="0"></div>
+          <div style="display:none"><div topic="4" type="9" gapfill="1" relation="-1"></div></div>
         </fieldset></div>
         """
         let questions = try WjxHtmlParser.parseSurveyQuestions(fromHtml: html)
@@ -282,6 +283,6 @@ final class WjxHtmlParserTests: XCTestCase {
         XCTAssertEqual(questions.first?.textInputLabels, ["姓名", "年龄", "电话"])
         XCTAssertEqual(questions.last?.textInputLabels, ["姓名"])
         XCTAssertEqual(DefaultQuestionEntries.build(from: questions).last?.textRandomMode, textRandomName)
-        XCTAssertEqual(try WjxHtmlParser.emptyGapfillQuestionNumbers(html), [3])
+        XCTAssertEqual(try WjxHtmlParser.emptyGapfillQuestionNumbers(html), [3, 4])
     }
 }

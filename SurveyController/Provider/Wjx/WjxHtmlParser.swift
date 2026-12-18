@@ -278,11 +278,22 @@ public enum WjxHtmlParser {
 
     /// 对标 _raise_wjx_page_state_errors：识别暂停/停止/企业版/未开放状态页。
     public static func raiseWjxPageStateErrors(_ html: String) throws {
-        let text = WjxSubmitCodec.unescapeHtmlEntities(html)
+        _ = try checkPageAndReadWeixinFlag(html)
+    }
+
+    static func checkPageAndReadWeixinFlag(_ html: String) throws -> Bool? {
+        let doc = try SwiftSoup.parse(html)
+        let allowWeixin = try checkServerState(doc)
+        let text: String
+        if try doc.select("#divQuestion div[topic]").isEmpty() {
+            text = try doc.text()
+        } else {
+            text = try doc.select("#divWorkError, #divTip").text()
+        }
         if let match = firstMatch(pausedSurveyRegex, text) {
             throw SurveyPausedError("问卷已暂停（ID: \(match)），无法填写")
         }
-        if text.contains("问卷已停止") || text.contains("问卷已结束") || text.contains("抱歉，该问卷已被停止") {
+        if (text.contains("停止状态") && text.contains("无法作答")) || text.contains("问卷已停止") || text.contains("问卷已结束") || text.contains("抱歉，该问卷已被停止") {
             throw SurveyStoppedError("问卷已停止收集，无法填写")
         }
         if text.contains("企业版") && (text.contains("升级") || text.contains("到期")) {
@@ -297,6 +308,48 @@ public enum WjxHtmlParser {
             }
             throw SurveyNotOpenError("问卷将于 \(components.prefix(6).joined(separator: " ")) 开放")
         }
+        return allowWeixin
+    }
+
+    private static let weixinPattern = try! NSRegularExpression(pattern: #"(?m)^[ \t]*var[ \t]+allowWeiXin[ \t]*=[ \t]*([01])[ \t]*;"#)
+    private static let runningPattern = try! NSRegularExpression(pattern: #"(?m)^[ \t]*var[ \t]+isRunning[ \t]*=[ \t]*([01])[ \t]*;"#)
+    private static let timePattern = try! NSRegularExpression(pattern: #"(?m)^[ \t]*var[ \t]+nowTime[ \t]*=[ \t]*"([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})"[ \t]*;"#)
+
+    private static func checkServerState(_ doc: Document) throws -> Bool? {
+        let scripts = try doc.select("script:not([src])").array().filter {
+            ["", "text/javascript", "application/javascript"].contains($0.attrText("type"))
+        }.map { $0.data() }
+        func field(_ pattern: NSRegularExpression, _ name: String) throws -> String? {
+            var value: String?
+            for script in scripts {
+                for match in pattern.matches(in: script, range: NSRange(script.startIndex..., in: script)) {
+                    guard let range = Range(match.range(at: 1), in: script) else { continue }
+                    let next = String(script[range])
+                    if let value, value != next {
+                        throw SurveyProviderStatusError("问卷星返回的 \(name) 值冲突，无法判断开放状态")
+                    }
+                    value = next
+                }
+            }
+            return value
+        }
+        let running = try field(runningPattern, "isRunning")
+        let now = try field(timePattern, "nowTime")
+        let countdowns = try doc.select("div#divstarttime[left]").array()
+        if let raw = countdowns.first?.attrText("left") {
+            guard countdowns.count == 1, raw.utf8.allSatisfy({ (48...57).contains($0) }), let left = Int(raw) else {
+                throw SurveyProviderStatusError("问卷星返回的开放倒计时无效")
+            }
+            if left > 0 {
+                let formatter = SurveyTime.beijingFormatter()
+                guard let now, let date = formatter.date(from: now), formatter.string(from: date) == now else {
+                    throw SurveyProviderStatusError("问卷星缺少有效的服务器时间，无法计算开放时间")
+                }
+                throw SurveyTime.notOpen(date.addingTimeInterval(Double(left)))
+            }
+        }
+        if running == "0" { throw SurveyStoppedError("问卷已停止收集，无法填写") }
+        return try field(weixinPattern, "allowWeiXin").map { $0 == "1" }
     }
 
     static func firstMatch(_ regex: NSRegularExpression, _ text: String) -> String? {
@@ -455,7 +508,7 @@ public enum WjxHtmlParser {
     static func isHiddenEmptyGapfillPlaceholder(_ questionDiv: Element, typeCode: String) -> Bool {
         guard typeCode == "9" else { return false }
         guard normalizeAttr(questionDiv.attrText("gapfill")) == "1" else { return false }
-        guard ["", "0"].contains(normalizeAttr(questionDiv.attrText("relation"))) else { return false }
+        guard ["", "0", "-1"].contains(normalizeAttr(questionDiv.attrText("relation"))) else { return false }
         guard selfOrAncestorsHidden(questionDiv) else { return false }
         return countTextInputs(questionDiv) == 0
     }

@@ -16,7 +16,7 @@ public struct ExecutionConfig: @unchecked Sendable {
     var selectionRuntime: AnswerSelectionRuntime?
     var strictRatioQuestions: Set<Int> = []
     var questionDimensions: [Int: String] = [:]
-    var targetAlpha = 0.85
+    var targetAlpha = defaultTargetAlpha
     public var targetNum: Int = 1
     public var numThreads: Int = 1
     public var stopOnFailEnabled: Bool = true
