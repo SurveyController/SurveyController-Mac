@@ -8,7 +8,7 @@
 - **项目性质**：SurveyController 官方 Windows 桌面端的 **macOS 端独立移植版**
 - **GitHub 仓库**：https://github.com/SurveyController/SurveyController-Mac
 - **License**：GPL-3.0（与官方一致）
-- **当前版本**：v1.3.6（跟进 Windows v5.1.2 与 surveycore-py v0.5.1）
+- **当前版本**：v1.4.0（跟进 Windows v5.1.2 与 surveycore-py v0.5.1）
 
 ## 官方源仓库
 

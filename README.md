@@ -9,7 +9,7 @@
   </p>
   <p><a href="#下载安装">安装说明</a> · <a href="#功能特性">功能特性</a> · <a href="#交流与贡献">交流与贡献</a></p>
   <p><a href="static/screenshot/workspace-dark.png"><img src="static/screenshot/workspace-dark.png" alt="Miuix 设计语言的 macOS 深色工作台，显示问卷链接输入、已解析问卷、二维码导入与配置导入入口" width="760"></a></p>
-  <p><sub>v1.3.6 · Miuix 设计语言（SwiftUI 原生移植）· 深色工作台</sub></p>
+  <p><sub>v1.4.0 · Miuix 设计语言（SwiftUI 原生移植）· 深色工作台</sub></p>
 </div>
 
 > [!IMPORTANT]
