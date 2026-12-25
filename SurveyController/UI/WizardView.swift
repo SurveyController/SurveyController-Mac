@@ -1,5 +1,6 @@
 // 对标官方 5.0 向导式主流程：问卷 → 答案 → 任务 → 网络 → 检查 → 运行。
 
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,22 +11,22 @@ struct WizardView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 if model.wizardStep != .survey {
-                    StudioHeading(title: model.wizardStep.workspaceTitle, subtitle: model.surveyTitle.isEmpty ? nil : model.surveyTitle)
+                    MiuixPageHeader(title: model.wizardStep.workspaceTitle, subtitle: model.surveyTitle.isEmpty ? nil : model.surveyTitle)
                 }
                 WizardStepBar(current: model.wizardStep, canSelect: model.canSelectWizardStep,
                               onSelect: model.selectWizardStep)
             }
-            .padding(.horizontal, 26)
-            .padding(.top, 19)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 28)
+            .padding(.top, 20)
+            .padding(.bottom, 13)
 
             stepContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if model.wizardStep != .survey {
-                Rectangle().fill(StudioStyle.border).frame(height: 1)
+                Rectangle().fill(MiuixTheme.border).frame(height: 1)
                 navBar
-                    .background(StudioStyle.toolbar)
+                    .background(MiuixTheme.toolbar)
             }
         }
     }
@@ -43,82 +44,83 @@ struct WizardView: View {
     }
 
     private var navBar: some View {
-        HStack {
+        HStack(spacing: 10) {
             if model.wizardStep != .survey {
                 Button {
                     model.previousStep()
                 } label: {
                     Label("上一步", systemImage: "chevron.left")
                 }
+                .miuixButton(.secondary, size: .large)
                 .keyboardShortcut("[", modifiers: .command)
                 .help("上一步 ⌘[")
                 .disabled(model.isRunning)
             }
-            Spacer()
+            Spacer(minLength: 12)
             if model.wizardStep == .check {
                 let passed = model.preflight.errors.isEmpty
-                Label(passed ? "配置检查通过" : "有待修复的配置",
-                      systemImage: passed ? "checkmark.circle" : "exclamationmark.circle")
-                    .font(.caption)
-                    .foregroundStyle(passed ? StudioStyle.success : StudioStyle.danger)
+                MiuixBadge(
+                    text: passed ? "配置检查通过" : "有待修复的配置",
+                    color: passed ? MiuixTheme.success : MiuixTheme.danger,
+                    icon: passed ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
+                )
             }
-            Spacer()
+            Spacer(minLength: 12)
             if model.wizardStep == .run {
-                if model.isRunning {
-                    if model.progress.awaitingProxyReuseConfirmation {
-                        Button {
-                            model.confirmProxyReuse()
-                        } label: {
-                            Label("允许复用并继续", systemImage: "play.fill")
-                        }
-                        .controlSize(.large)
-                    } else if model.progress.phase == .paused {
-                        Button {
-                            model.resumeRun()
-                        } label: {
-                            Label("继续", systemImage: "play.fill")
-                        }
-                        .controlSize(.large)
-                    } else {
-                        Button {
-                            model.pauseRun()
-                        } label: {
-                            Label("暂停", systemImage: "pause.fill")
-                        }
-                        .controlSize(.large)
-                    }
-                    Button("停止任务", role: .destructive) { model.stopRun() }
-                        .controlSize(.large)
-                        .tint(StudioStyle.danger)
-                } else {
-                    Button {
-                        Task { await model.startRun() }
-                    } label: {
-                        Label("开始执行", systemImage: "play.fill").studioActionLabel()
-                    }
-                    .controlSize(.large)
-                    .buttonStyle(.borderedProminent)
-                    .tint(StudioStyle.accent)
-                    .disabled(!model.canStart || !model.preflight.errors.isEmpty)
-                }
+                runControls
             } else if model.wizardStep != .survey {
                 Button {
                     model.nextStep()
                 } label: {
-                    Label(model.wizardStep == .check ? "进入运行" : "下一步", systemImage: "chevron.right").studioActionLabel()
+                    Label(model.wizardStep == .check ? "进入运行" : "下一步", systemImage: "chevron.right")
                 }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .tint(StudioStyle.accent)
+                .miuixButton(.primary, size: .large)
                 .keyboardShortcut("]", modifiers: .command)
                 .help("下一步 ⌘]")
                 .disabled(model.isRunning || !model.currentStepValid)
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 15)
     }
 
+    @ViewBuilder
+    private var runControls: some View {
+        if model.isRunning {
+            if model.progress.awaitingProxyReuseConfirmation {
+                Button {
+                    model.confirmProxyReuse()
+                } label: {
+                    Label("允许复用并继续", systemImage: "play.fill")
+                }
+                .miuixButton(.primary, size: .large)
+            } else if model.progress.phase == .paused {
+                Button {
+                    model.resumeRun()
+                } label: {
+                    Label("继续", systemImage: "play.fill")
+                }
+                .miuixButton(.primary, size: .large)
+            } else {
+                Button {
+                    model.pauseRun()
+                } label: {
+                    Label("暂停", systemImage: "pause.fill")
+                }
+                .miuixButton(.secondary, size: .large)
+            }
+            Button("停止任务") { model.stopRun() }
+                .miuixButton(.danger, size: .large)
+        } else {
+            Button {
+                Task { await model.startRun() }
+            } label: {
+                Label("开始执行", systemImage: "play.fill")
+            }
+            .miuixButton(.primary, size: .large)
+            .disabled(!model.canStart || !model.preflight.errors.isEmpty)
+        }
+    }
 }
 
 private extension AppModel.WizardStep {
@@ -142,15 +144,20 @@ struct SurveyStepView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
-                hero
+            VStack(alignment: .leading, spacing: 18) {
+                MiuixPageHeader(
+                    title: "问卷工作台",
+                    subtitle: "输入问卷链接，解析题目后即可编辑和离线试跑。",
+                    icon: "list.bullet.clipboard"
+                )
                 if model.parsePhase == .failed {
-                    Label(model.parseError, systemImage: "exclamationmark.circle.fill")
-                        .foregroundStyle(StudioStyle.danger)
-                        .padding(15)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .studioPanel(radius: 13)
+                    MiuixNotice(
+                        text: model.parseError,
+                        systemImage: "exclamationmark.triangle.fill",
+                        tint: MiuixTheme.danger
+                    )
                 }
+                hero
                 if model.parsePhase == .ready {
                     currentSurvey
                 }
@@ -162,80 +169,65 @@ struct SurveyStepView: View {
                 }
                 .disabled(model.isRunning)
             }
-            .padding(.horizontal, 26)
-            .padding(.top, 8)
-            .padding(.bottom, 26)
+            .padding(.horizontal, 28)
+            .padding(.top, 10)
+            .padding(.bottom, 28)
             .frame(maxWidth: 1040)
         }
     }
 
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 19) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("问卷工作台")
-                        .font(.system(size: 36, weight: .bold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text("输入问卷链接，解析题目后即可编辑和离线试跑。")
-                        .font(.subheadline)
-                        .foregroundStyle(StudioStyle.muted)
-                }
-                Spacer()
-                Image(systemName: "list.bullet.clipboard")
-                    .font(.system(size: 31, weight: .medium))
-                    .foregroundStyle(StudioStyle.badgeInk)
-                    .frame(width: 59, height: 59)
-                    .background(StudioStyle.badge, in: RoundedRectangle(cornerRadius: 19))
-                    .accessibilityHidden(true)
-            }
-            HStack(spacing: 9) {
+        MiuixCard(
+            title: "解析问卷",
+            subtitle: "问卷星 · 腾讯问卷 · Credamo 见数",
+            icon: "link"
+        ) {
+            HStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    Image(systemName: "link").foregroundStyle(StudioStyle.muted)
+                    Image(systemName: "link")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(MiuixTheme.muted)
+                        .accessibilityHidden(true)
                     TextField("粘贴问卷链接", text: $model.surveyUrl)
                         .textFieldStyle(.plain)
                         .focused($linkFocused)
                         .onSubmit(openSurvey)
-                        .foregroundStyle(StudioStyle.ink)
+                        .font(MiuixFont.body)
+                        .foregroundStyle(MiuixTheme.ink)
                         .disabled(model.isRunning)
+                        .accessibilityLabel("问卷链接")
                     if let link = model.clipboardSurveyUrl, link != model.surveyUrl {
                         Button {
-                            model.surveyUrl = link
+                            withAnimation(MiuixMotion.quickSpring) { model.surveyUrl = link }
                         } label: {
                             Image(systemName: "doc.on.clipboard")
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(StudioStyle.accent)
+                        .miuixIconButton(size: 26)
                         .help("粘贴剪贴板中的问卷链接")
                         .accessibilityLabel("粘贴问卷链接")
                     }
                 }
-                .padding(.horizontal, 13)
-                .frame(height: 43)
-                .studioField(focused: linkFocused, radius: 12)
+                .padding(.horizontal, 12)
+                .frame(height: 42)
+                .miuixField(focused: linkFocused, radius: 12)
+
                 Button(action: openSurvey) {
                     HStack(spacing: 8) {
                         if model.parsePhase == .parsing {
-                            ProgressView().controlSize(.small)
+                            MiuixSpinner(size: 14, tint: MiuixTheme.onPrimary)
                         }
                         Text(model.parsePhase == .parsing ? "正在解析" : "解析问卷")
-                        if model.parsePhase != .parsing { Image(systemName: "arrow.right") }
+                        if model.parsePhase != .parsing {
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(canParse ? StudioStyle.onPrimaryButton : StudioStyle.muted)
-                    .padding(.horizontal, 13)
-                    .frame(height: 43)
-                    .background(canParse ? StudioStyle.accent : StudioStyle.disabledButton, in: RoundedRectangle(cornerRadius: 12))
+                    .frame(minWidth: 120)
                 }
-                .buttonStyle(.plain)
+                .miuixButton(.primary, size: .large)
                 .disabled(!canParse)
             }
-            Label("问卷星 · 腾讯问卷 · Credamo 见数", systemImage: "link")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(StudioStyle.muted)
         }
-        .foregroundStyle(StudioStyle.ink)
-        .padding(27)
-        .studioPanel(radius: 21)
     }
 
     private var canParse: Bool {
@@ -244,52 +236,54 @@ struct SurveyStepView: View {
     }
 
     private var currentSurvey: some View {
-        HStack(spacing: 13) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioStyle.success)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(model.surveyTitle.isEmpty ? "已解析问卷" : model.surveyTitle)
-                    .font(.subheadline.weight(.semibold)).lineLimit(2)
-                Text("\(model.runtimeConfig.questionsInfo.count) 题 · \(model.providerLabel)")
-                    .font(.caption).foregroundStyle(StudioStyle.muted)
+        MiuixCard(
+            title: model.surveyTitle.isEmpty ? "已解析问卷" : model.surveyTitle,
+            subtitle: "已解析 · \(model.runtimeConfig.questionsInfo.count) 题 · \(model.providerLabel)",
+            icon: "checkmark.seal.fill"
+        ) {
+            HStack(spacing: 9) {
+                Spacer(minLength: 0)
+                if let url = URL(string: model.surveyUrl), url.scheme != nil {
+                    Button("查看问卷") {
+                        NSWorkspace.shared.open(url)
+                    }
+                    .miuixButton(.text, size: .small)
+                }
+                Button {
+                    model.goToStep(.answers)
+                } label: {
+                    Label("继续编辑", systemImage: "square.and.pencil")
+                }
+                .miuixButton(.primary, size: .small)
             }
-            Spacer()
-            if let url = URL(string: model.surveyUrl), url.scheme != nil {
-                Link("查看问卷", destination: url)
-            }
-            Button {
-                model.goToStep(.answers)
-            } label: {
-                Text("继续编辑").studioActionLabel()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(StudioStyle.accent)
         }
-        .padding(16)
-        .studioPanel()
     }
 
     private func sourceButton(_ title: String, detail: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 11) {
+            HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(StudioStyle.badgeInk)
+                    .foregroundStyle(MiuixTheme.badgeInk)
                     .frame(width: 42, height: 42)
-                    .background(StudioStyle.badge, in: RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.subheadline.weight(.semibold))
-                    Text(detail).font(.caption).foregroundStyle(StudioStyle.muted)
+                    .background(MiuixTheme.badge, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(MiuixFont.bodyMedium)
+                        .foregroundStyle(MiuixTheme.ink)
+                    Text(detail)
+                        .font(MiuixFont.caption)
+                        .foregroundStyle(MiuixTheme.muted)
                 }
-                Spacer(minLength: 3)
-                Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(StudioStyle.accent)
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(MiuixTheme.primary)
+                    .accessibilityHidden(true)
             }
-            .foregroundStyle(StudioStyle.ink)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .studioPanel()
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .miuixTileButton()
     }
 
     private func openSurvey() {
@@ -328,129 +322,175 @@ struct SurveyStepView: View {
 
 struct TaskStepView: View {
     @Bindable var model: AppModel
+    @State private var showPartialFill = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                CardView(title: "任务规模") {
-                    Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 12) {
-                        GridRow {
-                            Text("目标份数")
-                            Stepper(value: $model.runtimeConfig.target, in: 1...99999) {
-                                Text("\(model.runtimeConfig.target) 份").monospacedDigit()
-                            }
-                            .frame(width: 220)
-                            Text("并发数")
-                            Stepper(value: $model.runtimeConfig.threads, in: 1...RunEngine.maxThreads) {
-                                Text("\(model.runtimeConfig.threads) 线程").monospacedDigit()
-                            }
-                            .frame(width: 220)
-                        }
+                MiuixCard(title: "任务规模", subtitle: "设置本次任务的目标与并发", icon: "target") {
+                    VStack(spacing: 4) {
+                        MiuixStepper(
+                            title: "目标份数",
+                            value: $model.runtimeConfig.target,
+                            in: 1...99999,
+                            suffix: "份"
+                        )
+                        Rectangle().fill(MiuixTheme.dividerLine).frame(height: 1)
+                        MiuixStepper(
+                            title: "并发数",
+                            value: $model.runtimeConfig.threads,
+                            in: 1...RunEngine.maxThreads,
+                            suffix: "线程"
+                        )
                     }
                 }
 
-                CardView(title: "提交间隔") {
-                    Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 12) {
-                        GridRow {
-                            Text("间隔下限（秒）")
-                            TextField("", value: $model.runtimeConfig.submitInterval.0, format: .number.grouping(.never))
-                                .textFieldStyle(.roundedBorder).frame(width: 110)
-                            Text("间隔上限（秒）")
-                            TextField("", value: $model.runtimeConfig.submitInterval.1, format: .number.grouping(.never))
-                                .textFieldStyle(.roundedBorder).frame(width: 110)
-                        }
+                MiuixCard(
+                    title: "提交间隔",
+                    subtitle: "同一并发的两次提交之间随机等待该区间内的时长",
+                    icon: "timer"
+                ) {
+                    HStack(alignment: .bottom, spacing: 12) {
+                        MiuixIntField("间隔下限（秒）", value: $model.runtimeConfig.submitInterval.0, width: 130)
+                        Text("至")
+                            .font(MiuixFont.caption)
+                            .foregroundStyle(MiuixTheme.muted)
+                            .padding(.bottom, 10)
+                        MiuixIntField("间隔上限（秒）", value: $model.runtimeConfig.submitInterval.1, width: 130)
+                        Spacer(minLength: 0)
                     }
-                    Text("同一并发的两次提交之间随机等待该区间内的时长")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
 
-                CardView(title: "作答时长") {
-                    Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 12) {
-                        GridRow {
-                            Text("时长下限（秒）")
-                            TextField("", value: $model.runtimeConfig.answerDuration.0, format: .number.grouping(.never))
-                                .textFieldStyle(.roundedBorder).frame(width: 110)
-                            Text("时长上限（秒）")
-                            TextField("", value: $model.runtimeConfig.answerDuration.1, format: .number.grouping(.never))
-                                .textFieldStyle(.roundedBorder).frame(width: 110)
-                        }
+                MiuixCard(
+                    title: "作答时长",
+                    subtitle: "高斯分布采样，写入问卷后台的作答耗时；纯 HTTP 提交不会真实等待",
+                    icon: "clock"
+                ) {
+                    HStack(alignment: .bottom, spacing: 12) {
+                        MiuixIntField("时长下限（秒）", value: $model.runtimeConfig.answerDuration.0, width: 130)
+                        Text("至")
+                            .font(MiuixFont.caption)
+                            .foregroundStyle(MiuixTheme.muted)
+                            .padding(.bottom, 10)
+                        MiuixIntField("时长上限（秒）", value: $model.runtimeConfig.answerDuration.1, width: 130)
+                        Spacer(minLength: 0)
                     }
-                    Text("高斯分布采样，写入问卷后台的作答耗时；纯 HTTP 提交不会真实等待")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
 
                 if model.surveyProvider == .wjx {
                     reverseFillCard
                 }
                 if model.surveyProvider == .credamo {
-                    CardView(title: "作答日期") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            TextField("开始时间", text: $model.runtimeConfig.answerDatetimeWindow.0)
-                            TextField("结束时间", text: $model.runtimeConfig.answerDatetimeWindow.1)
-                            Text("YYYY-MM-DD HH:MM:SS，两个字段均可留空")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    MiuixCard(
+                        title: "作答日期",
+                        subtitle: "YYYY-MM-DD HH:MM:SS，两个字段均可留空",
+                        icon: "calendar"
+                    ) {
+                        HStack(alignment: .bottom, spacing: 12) {
+                            MiuixTextField("开始时间", prompt: "开始时间", text: $model.runtimeConfig.answerDatetimeWindow.0)
+                            MiuixTextField("结束时间", prompt: "结束时间", text: $model.runtimeConfig.answerDatetimeWindow.1)
                         }
                     }
                 }
-                CardView(title: "信度计划") {
-                    Toggle("启用信度计划", isOn: $model.runtimeConfig.reliabilityModeEnabled)
-                    HStack {
-                        Text("目标 α")
-                        TextField("目标 α", value: $model.runtimeConfig.psychoTargetAlpha, format: .number)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 90)
+
+                MiuixCard(title: "信度计划", subtitle: "按同一维度的题目一致性优化答案分布", icon: "chart.line.uptrend.xyaxis") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("启用信度计划", isOn: $model.runtimeConfig.reliabilityModeEnabled)
+                            .toggleStyle(.miuix)
+                        MiuixDoubleField("目标 α", value: $model.runtimeConfig.psychoTargetAlpha, width: 110)
                     }
                 }
 
-                CardView(title: "任务行为") {
+                MiuixCard(title: "任务行为", icon: "switch.2") {
                     Toggle("连续失败 5 份自动停止", isOn: $model.runtimeConfig.failStopEnabled)
+                        .toggleStyle(.miuix)
                 }
             }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 8)
-            .frame(maxWidth: 940, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 960, alignment: .leading)
         }
     }
+
     private var reverseFillCard: some View {
-        CardView(title: "Excel 反填") {
-            VStack(alignment: .leading, spacing: 10) {
+        MiuixCard(
+            title: "Excel 反填",
+            subtitle: "完整覆盖的题目优先使用表格答案",
+            icon: "tablecells"
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
                 Toggle("启用 Excel 反填", isOn: $model.runtimeConfig.reverseFillEnabled)
-                Picker("导出格式", selection: $model.runtimeConfig.reverseFillFormat) {
-                    Text("自动识别").tag(reverseFillFormatAuto)
-                    Text("选项序号").tag(reverseFillFormatWjxSequence)
-                    Text("分值").tag(reverseFillFormatWjxScore)
-                    Text("选项文本").tag(reverseFillFormatWjxText)
+                    .toggleStyle(.miuix)
+                MiuixMenuPicker(
+                    label: "导出格式",
+                    options: [
+                        MiuixSegmentOption(value: reverseFillFormatAuto, title: "自动识别"),
+                        MiuixSegmentOption(value: reverseFillFormatWjxSequence, title: "选项序号"),
+                        MiuixSegmentOption(value: reverseFillFormatWjxScore, title: "分值"),
+                        MiuixSegmentOption(value: reverseFillFormatWjxText, title: "选项文本"),
+                    ],
+                    selection: $model.runtimeConfig.reverseFillFormat
+                )
+                HStack(spacing: 18) {
+                    MiuixStepper(
+                        title: "起始行",
+                        value: $model.runtimeConfig.reverseFillStartRow,
+                        in: 1...9999,
+                        compact: true
+                    )
+                    MiuixStepper(
+                        title: "反填并发",
+                        value: $model.runtimeConfig.reverseFillThreads,
+                        in: 1...RunEngine.maxThreads,
+                        compact: true
+                    )
                 }
-                Stepper("起始行：\(model.runtimeConfig.reverseFillStartRow)", value: $model.runtimeConfig.reverseFillStartRow, in: 1...9999)
-                Stepper("反填并发：\(model.runtimeConfig.reverseFillThreads)", value: $model.runtimeConfig.reverseFillThreads, in: 1...RunEngine.maxThreads)
                 Button("选择 Excel 文件…") { chooseReverseFillFile() }
+                    .miuixButton(.secondary)
                 if let spec = model.reverseFillSpec {
-                    Text("\(spec.samples.count) 个可用样本，共 \(spec.totalRows) 行")
+                    HStack(spacing: 8) {
+                        MiuixBadge(
+                            text: "\(spec.samples.count) 个可用样本",
+                            color: MiuixTheme.success,
+                            icon: "tablecells.fill"
+                        )
+                        Text("共 \(spec.totalRows) 行")
+                            .font(MiuixFont.caption)
+                            .foregroundStyle(MiuixTheme.muted)
+                    }
                     let partial = spec.partiallyCovered
                     let full = spec.answerCounts.count - partial.count
                     Text("\(full) 题由 Excel 完整提供，\(partial.count) 题同时使用 Excel 和题目配置")
-                        .foregroundStyle(.secondary)
+                        .font(MiuixFont.callout)
+                        .foregroundStyle(MiuixTheme.onSurfaceSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if !partial.isEmpty {
-                        DisclosureGroup("查看哪些题需要补填") {
-                            ForEach(partial, id: \.self) { number in
-                                let missing = spec.samples.count - (spec.answerCounts[number] ?? 0)
-                                Text("第 \(number) 题有 \(missing) 个样本使用题目配置")
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                        MiuixDisclosure(title: "查看哪些题需要补填", isExpanded: $showPartialFill) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(partial, id: \.self) { number in
+                                    let missing = spec.samples.count - (spec.answerCounts[number] ?? 0)
+                                    Text("第 \(number) 题有 \(missing) 个样本使用题目配置")
+                                        .font(MiuixFont.caption)
+                                        .foregroundStyle(MiuixTheme.onSurfaceSecondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
                             }
                         }
                     }
                     if !spec.unmatched.isEmpty {
                         Text("未匹配的题号：\(spec.unmatched.map(String.init).joined(separator: "、"))")
-                            .foregroundStyle(.secondary)
+                            .font(MiuixFont.caption)
+                            .foregroundStyle(MiuixTheme.muted)
                     }
                     if !spec.invalidRows.isEmpty {
                         Text("无法使用的行：\(spec.invalidRows.prefix(20).map(String.init).joined(separator: "、"))")
-                            .foregroundStyle(.secondary)
+                            .font(MiuixFont.caption)
+                            .foregroundStyle(MiuixTheme.muted)
                     }
                     ForEach(spec.samples.prefix(5), id: \.row) { sample in
                         Text("第 \(sample.row) 行 · \(sample.answers.count) 道题")
-                            .font(.caption)
+                            .font(MiuixFont.caption)
+                            .foregroundStyle(MiuixTheme.muted)
                     }
                 }
             }
@@ -476,61 +516,85 @@ struct NetworkStepView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                CardView(title: "随机 IP") {
+                MiuixCard(
+                    title: "随机 IP",
+                    subtitle: "通过地区代理降低重复请求特征；按需启用",
+                    icon: "network"
+                ) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack {
+                        HStack(spacing: 8) {
                             Toggle("启用随机 IP（地区代理）", isOn: $model.runtimeConfig.randomIpEnabled)
+                                .toggleStyle(.miuix)
                                 .disabled(model.isRunning)
-                            Spacer()
+                            Spacer(minLength: 8)
                             if model.quotaLoading {
-                                ProgressView().controlSize(.small)
+                                MiuixSpinner(size: 16)
                             } else if model.quotaKnown {
-                                Text("剩余额度 \(model.quotaRemaining, format: .number)")
-                                    .monospacedDigit()
-                                    .foregroundStyle(model.quotaRemaining > 0 ? StudioStyle.success : StudioStyle.danger)
+                                MiuixBadge(
+                                    text: "剩余额度 \(model.quotaRemaining.formatted())",
+                                    color: model.quotaRemaining > 0 ? MiuixTheme.success : MiuixTheme.danger
+                                )
                             }
                         }
 
                         Toggle("复用已成功使用的代理前暂停确认", isOn: $model.runtimeConfig.stopOnProxyReuse)
+                            .toggleStyle(.miuix)
                             .disabled(model.isRunning || !model.runtimeConfig.randomIpEnabled)
                             .help("按代理主机和端口判断。触发时暂停后续提交，已发出的请求仍会完成。")
 
-                        Picker("代理来源", selection: $model.runtimeConfig.proxySource) {
-                            Text("官方默认源").tag(proxySourceDefault)
-                            Text("限时福利源").tag(proxySourceBenefit)
-                            Text("自定义 API").tag(proxySourceCustom)
-                        }
-                        .pickerStyle(.radioGroup)
+                        Text("代理来源")
+                            .font(MiuixFont.captionMedium)
+                            .foregroundStyle(MiuixTheme.muted)
+                        MiuixRadioGroup(
+                            options: [
+                                MiuixSegmentOption(value: proxySourceDefault, title: "官方默认源"),
+                                MiuixSegmentOption(value: proxySourceBenefit, title: "限时福利源"),
+                                MiuixSegmentOption(value: proxySourceCustom, title: "自定义 API"),
+                            ],
+                            selection: $model.runtimeConfig.proxySource
+                        )
                         .disabled(model.isRunning)
 
                         if model.runtimeConfig.proxySource == proxySourceCustom {
-                            TextField("自定义代理 API 地址（返回代理 IP 列表的接口）", text: $model.runtimeConfig.customProxyApi)
-                                .textFieldStyle(.roundedBorder)
-                                .disabled(model.isRunning)
+                            MiuixTextField(
+                                "自定义代理 API 地址",
+                                prompt: "返回代理 IP 列表的接口",
+                                text: $model.runtimeConfig.customProxyApi
+                            )
+                            .disabled(model.isRunning)
                         }
 
                         if model.runtimeConfig.proxySource != proxySourceCustom {
                             areaPicker
                         }
 
+                        Rectangle().fill(MiuixTheme.dividerLine).frame(height: 1)
+
                         HStack(spacing: 10) {
                             Button("激活 / 领取") { Task { await model.activateTrial() } }
-                                .disabled(model.quotaLoading || model.isRunning)
-                            SecureField("卡密", text: $model.redeemCardCode)
-                                .disabled(model.quotaLoading || model.isRunning)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(maxWidth: 200)
-                            Button("兑换") { Task { await model.redeemCard() } }
+                                .miuixButton(.secondary)
                                 .disabled(model.quotaLoading || model.isRunning)
                             Button("刷新额度") { Task { await model.syncQuotaFromServer() } }
+                                .miuixButton(.secondary)
                                 .disabled(model.quotaLoading)
+                            Spacer(minLength: 0)
+                        }
+                        HStack(alignment: .bottom, spacing: 10) {
+                            MiuixSecureField(prompt: "卡密", text: $model.redeemCardCode)
+                                .disabled(model.quotaLoading || model.isRunning)
+                                .frame(maxWidth: 220)
+                            Button("兑换") { Task { await model.redeemCard() } }
+                                .miuixButton(.primary)
+                                .disabled(model.quotaLoading || model.isRunning)
+                            Spacer(minLength: 0)
                         }
                     }
                 }
 
-                CardView(title: "随机 User-Agent") {
+                MiuixCard(title: "随机 User-Agent", icon: "safari") {
                     VStack(alignment: .leading, spacing: 10) {
                         Toggle("启用随机 UA", isOn: $model.runtimeConfig.randomUaEnabled)
+                            .toggleStyle(.miuix)
                             .disabled(model.isRunning)
                         if model.runtimeConfig.randomUaEnabled {
                             RatioSliders(
@@ -547,15 +611,15 @@ struct NetworkStepView: View {
                                 }
                             )
                             Text("微信 \(model.runtimeConfig.randomUaRatios["wechat"] ?? 0)% · 手机 \(model.runtimeConfig.randomUaRatios["mobile"] ?? 0)% · 电脑 \(model.runtimeConfig.randomUaRatios["pc"] ?? 0)%（总和恒 100%）")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(MiuixFont.caption)
+                                .foregroundStyle(MiuixTheme.muted)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 8)
-            .frame(maxWidth: 940, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 960, alignment: .leading)
         }
         .task { await model.syncQuotaFromServer(silent: true) }
     }
@@ -564,37 +628,46 @@ struct NetworkStepView: View {
         let config = model.runtimeConfig
         let code = AreaService.normalizeAreaCode(config.proxyAreaCode)
         let province = AreaService.province(containing: code)
-        return VStack(alignment: .leading, spacing: 8) {
+        var provinceOptions: [MiuixSegmentOption<String?>] = [
+            MiuixSegmentOption(value: nil, title: "不限制"),
+        ]
+        provinceOptions.append(contentsOf: AreaService.provinces().map {
+            MiuixSegmentOption(value: Optional($0.code), title: $0.name)
+        })
+        if province == nil, !code.isEmpty {
+            provinceOptions.append(MiuixSegmentOption(value: Optional(code), title: "地区码 \(code)"))
+        }
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("代理地区")
+                .font(MiuixFont.captionMedium)
+                .foregroundStyle(MiuixTheme.muted)
             HStack(spacing: 12) {
-                Picker("省份", selection: $model.runtimeConfig.proxyProvinceCode) {
-                    Text("不限制").tag(nil as String?)
-                    ForEach(AreaService.provinces()) { province in
-                        Text(province.name).tag(Optional(province.code))
-                    }
-                    if province == nil, !code.isEmpty {
-                        Text("地区码 \(code)").tag(Optional(code))
-                    }
-                }
-                .frame(width: 180)
+                MiuixMenuPicker(
+                    label: "省份",
+                    options: provinceOptions,
+                    selection: $model.runtimeConfig.proxyProvinceCode
+                )
+                .frame(width: 194)
                 .disabled(model.isRunning)
 
                 if let province {
-                    Picker("城市", selection: $model.runtimeConfig.proxyAreaCode) {
-                        Text("全省").tag(Optional(province.code))
-                        ForEach(province.cities.filter { $0.code != province.code }) { city in
-                            Text(city.name).tag(Optional(city.code))
-                        }
-                    }
-                    .frame(width: 180)
+                    MiuixMenuPicker(
+                        label: "城市",
+                        options: [MiuixSegmentOption(value: Optional(province.code), title: "全省")] + province.cities.filter { $0.code != province.code }.map {
+                            MiuixSegmentOption(value: Optional($0.code), title: $0.name)
+                        },
+                        selection: $model.runtimeConfig.proxyAreaCode
+                    )
+                    .frame(width: 194)
                     .disabled(model.isRunning)
                 }
             }
             Text("当前：\(AreaService.describe(areaCode: code))\(code.isEmpty ? "" : "（\(code)） · 优质 IP 池")")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(MiuixFont.caption)
+                .foregroundStyle(MiuixTheme.muted)
         }
     }
-
 }
 
 // MARK: - 第 5 步：检查
@@ -607,59 +680,59 @@ struct CheckStepView: View {
         let report = model.preflight
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 13) {
-                    Image(systemName: "checklist")
-                        .font(.system(size: 25, weight: .semibold))
-                        .foregroundStyle(StudioStyle.badgeInk)
-                        .frame(width: 48, height: 48)
-                        .background(StudioStyle.badge, in: RoundedRectangle(cornerRadius: 14))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("离线试跑").font(.headline)
-                        Text("在本机预览最多 20 份答案和选项分布。")
-                            .font(.subheadline).foregroundStyle(StudioStyle.muted)
+                MiuixCard(
+                    title: "离线试跑",
+                    subtitle: "在本机预览最多 20 份答案和选项分布，零提交。",
+                    icon: "checklist"
+                ) {
+                    HStack {
+                        Text("使用当前配置生成样例，不会联网提交")
+                            .font(MiuixFont.callout)
+                            .foregroundStyle(MiuixTheme.muted)
+                        Spacer(minLength: 12)
+                        Button {
+                            showingRehearsal = true
+                        } label: {
+                            Label("离线试跑", systemImage: "play.circle")
+                        }
+                        .miuixButton(model.canStart ? .primary : .secondary, size: .large)
+                        .disabled(!model.canStart)
                     }
-                    Spacer()
-                    Button {
-                        showingRehearsal = true
-                    } label: {
-                        Label("离线试跑", systemImage: "play.circle")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.vertical, 9)
-                            .padding(.horizontal, 12)
-                            .foregroundStyle(model.canStart ? StudioStyle.onPrimaryButton : StudioStyle.muted)
-                            .background(model.canStart ? StudioStyle.accent : StudioStyle.disabledButton, in: RoundedRectangle(cornerRadius: 10))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!model.canStart)
                 }
-                .foregroundStyle(StudioStyle.ink)
-                .padding(17)
-                .studioPanel(radius: 17)
 
-                CardView(title: "配置摘要") {
-                    VStack(alignment: .leading, spacing: 10) {
+                MiuixCard(title: "配置摘要", icon: "checkmark.seal") {
+                    VStack(alignment: .leading, spacing: 9) {
                         ForEach(Array(report.summary.enumerated()), id: \.offset) { _, line in
                             Label(line, systemImage: "checkmark.circle")
-                                .foregroundStyle(.secondary)
+                                .font(MiuixFont.callout)
+                                .foregroundStyle(MiuixTheme.onSurfaceSecondary)
                         }
                     }
                 }
 
                 if !report.errors.isEmpty {
-                    CardView(title: "必须解决") {
-                        VStack(alignment: .leading, spacing: 6) {
+                    MiuixCard(title: "必须解决", icon: "exclamationmark.triangle.fill") {
+                        VStack(alignment: .leading, spacing: 7) {
                             ForEach(Array(report.errors.enumerated()), id: \.offset) { _, line in
                                 if let number = report.questionTargets[line] {
                                     Button {
                                         model.editQuestion(number)
                                     } label: {
-                                        Label(line, systemImage: "arrow.right.circle")
+                                        HStack(alignment: .top, spacing: 8) {
+                                            Image(systemName: "arrow.right.circle")
+                                            Text(line)
+                                                .multilineTextAlignment(.leading)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                            Spacer(minLength: 0)
+                                        }
+                                        .foregroundStyle(MiuixTheme.primary)
                                     }
-                                    .buttonStyle(.link)
+                                    .miuixButton(.text, size: .small)
                                 } else {
                                     Label(line, systemImage: "xmark.octagon.fill")
-                                        .foregroundStyle(StudioStyle.danger)
+                                        .font(MiuixFont.callout)
+                                        .foregroundStyle(MiuixTheme.danger)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
@@ -667,26 +740,36 @@ struct CheckStepView: View {
                 }
 
                 if !report.warnings.isEmpty {
-                    CardView(title: "建议检查") {
+                    MiuixCard(title: "建议检查", icon: "exclamationmark.triangle") {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(report.warnings.enumerated()), id: \.offset) { _, line in
                                 Label(line, systemImage: "exclamationmark.triangle")
-                                    .foregroundStyle(StudioStyle.warning)
+                                    .font(MiuixFont.callout)
+                                    .foregroundStyle(MiuixTheme.warning)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
                 }
-                Button {
-                    exportConfig()
-                } label: {
-                    Label("导出配置", systemImage: "square.and.arrow.up")
+
+                HStack(spacing: 10) {
+                    Button {
+                        exportConfig()
+                    } label: {
+                        Label("导出配置", systemImage: "square.and.arrow.up")
+                    }
+                    .miuixButton(.secondary)
+                    .keyboardShortcut("s", modifiers: .command)
+                    .help("导出配置 ⌘S")
+                    Spacer(minLength: 0)
+                    Text("导出后可跨设备迁移配置")
+                        .font(MiuixFont.caption)
+                        .foregroundStyle(MiuixTheme.muted)
                 }
-                .keyboardShortcut("s", modifiers: .command)
-                .help("导出配置 ⌘S")
             }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 8)
-            .frame(maxWidth: 940, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 960, alignment: .leading)
         }
         .sheet(isPresented: $showingRehearsal) {
             OfflineRehearsalView(model: model)
@@ -711,72 +794,75 @@ struct RunStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            VStack(alignment: .leading, spacing: 13) {
-                HStack {
-                    Label(phaseTitle, systemImage: "waveform.path")
-                        .font(.headline)
-                    Spacer()
-                    Text("\(model.progress.successCount) / \(model.progress.target)")
-                        .font(.system(size: 22, weight: .semibold, design: .monospaced))
-                        .contentTransition(.numericText())
-                }
-                .foregroundStyle(StudioStyle.ink)
-                GeometryReader { geometry in
-                    let fraction = Double(model.progress.successCount) / Double(max(1, model.progress.target))
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(StudioStyle.raised)
-                        Capsule().fill(fraction >= 1 ? StudioStyle.success : StudioStyle.accent)
-                            .frame(width: max(0, min(1, fraction)) * geometry.size.width)
+            MiuixCard(title: phaseTitle, subtitle: "实时任务进度", icon: "waveform.path") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("\(model.progress.successCount) / \(model.progress.target)")
+                            .font(MiuixFont.numeric)
+                            .foregroundStyle(MiuixTheme.ink)
+                            .contentTransition(.numericText())
+                        Spacer(minLength: 8)
+                        if model.progress.target > 0, model.progress.successCount >= model.progress.target {
+                            MiuixBadge(text: "目标已达成", color: MiuixTheme.success, icon: "checkmark.seal.fill")
+                        } else if model.isRunning {
+                            MiuixBadge(text: model.progress.phase == .paused ? "已暂停" : "运行中",
+                                       color: model.progress.phase == .paused ? MiuixTheme.warning : MiuixTheme.primary)
+                        }
                     }
+                    MiuixProgressBar(
+                        progress: Double(model.progress.successCount) / Double(max(1, model.progress.target)),
+                        tint: model.progress.successCount >= model.progress.target && model.progress.target > 0
+                            ? MiuixTheme.success : MiuixTheme.primary,
+                        height: 10
+                    )
+                    .accessibilityLabel("完成进度")
+                    .accessibilityValue("\(model.progress.successCount) 份，共 \(model.progress.target) 份")
                 }
-                .frame(height: 7)
-                .accessibilityLabel("完成进度")
-                .accessibilityValue("\(model.progress.successCount) 份，共 \(model.progress.target) 份")
             }
-            .padding(17)
-            .studioPanel(radius: 18)
 
             HStack(spacing: 9) {
-                StudioMetric(title: "成功", value: String(model.progress.successCount), icon: "checkmark.circle",
-                             color: StudioStyle.success)
-                StudioMetric(title: "失败", value: String(model.progress.failCount), icon: "xmark.circle",
-                             color: model.progress.failCount > 0 ? StudioStyle.danger : StudioStyle.ink)
-                StudioMetric(title: "剩余", value: String(max(0, model.progress.target - model.progress.successCount)),
-                             icon: "hourglass", color: StudioStyle.ink)
+                MiuixMetric(title: "成功", value: String(model.progress.successCount), icon: "checkmark.circle",
+                            color: MiuixTheme.success)
+                MiuixMetric(title: "失败", value: String(model.progress.failCount), icon: "xmark.circle",
+                            color: model.progress.failCount > 0 ? MiuixTheme.danger : MiuixTheme.ink)
+                MiuixMetric(title: "剩余", value: String(max(0, model.progress.target - model.progress.successCount)),
+                            icon: "hourglass", color: MiuixTheme.ink)
             }
 
             if model.progress.awaitingProxyReuseConfirmation {
-                Label("下一份将复用本次任务已成功使用的代理。可以允许本次任务继续复用，也可以停止。", systemImage: "pause.circle")
-                    .font(.callout)
-                    .foregroundStyle(StudioStyle.ink)
-                    .padding(10)
-                    .studioPanel(radius: 9)
+                MiuixNotice(
+                    text: "下一份将复用本次任务已成功使用的代理。可以允许本次任务继续复用，也可以停止。",
+                    systemImage: "pause.circle.fill",
+                    tint: MiuixTheme.warning,
+                    title: "等待确认"
+                )
             }
 
             if !model.progress.failureReasons.isEmpty {
-                HStack(spacing: 7) {
-                    ForEach(model.progress.failureReasons.sorted(by: { $0.value > $1.value }).prefix(3), id: \.key) { reason, count in
-                        Text("\(reason) × \(count)")
-                            .font(.caption)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(StudioStyle.danger.opacity(0.12), in: Capsule())
-                            .foregroundStyle(StudioStyle.danger)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(model.progress.failureReasons.sorted(by: { $0.value > $1.value }).prefix(3), id: \.key) { reason, count in
+                            MiuixBadge(text: "\(reason) × \(count)", color: MiuixTheme.danger)
+                        }
                     }
                 }
             }
 
-            if !model.progress.slots.isEmpty && model.isRunning {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 7) {
+            if !model.progress.slots.isEmpty, model.isRunning {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
                         ForEach(model.progress.slots) { slot in
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(slot.status).font(.caption.weight(.semibold))
+                                Text(slot.status)
+                                    .font(MiuixFont.captionMedium)
+                                    .foregroundStyle(MiuixTheme.ink)
                                 Text("\(slot.success) 成功 · \(slot.fail) 失败")
-                                    .font(.caption2.monospacedDigit()).foregroundStyle(StudioStyle.muted)
+                                    .font(.system(size: 11, weight: .regular, design: .monospaced))
+                                    .foregroundStyle(MiuixTheme.muted)
                             }
-                            .padding(8)
-                            .studioPanel(radius: 9)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 9)
+                            .background(MiuixTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                     }
                 }
@@ -785,9 +871,9 @@ struct RunStepView: View {
             LogsScreen(model: model, embedded: true)
                 .frame(minHeight: 120)
         }
-        .padding(.horizontal, 26)
-        .padding(.top, 4)
-        .padding(.bottom, 14)
+        .padding(.horizontal, 28)
+        .padding(.top, 8)
+        .padding(.bottom, 16)
     }
 
     private var phaseTitle: String {

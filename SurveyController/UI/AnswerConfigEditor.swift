@@ -7,19 +7,20 @@ struct AnswerConfigEditor: View {
     @Bindable var model: AppModel
     @State private var search = ""
     @FocusState private var searchFocused: Bool
-    private enum Filter { case all, logic, problems }
+    private enum Filter: Hashable { case all, logic, problems }
     @State private var filter = Filter.all
+    @State private var matrixRow = 0
 
     var body: some View {
         HSplitView {
             questionList
-                .frame(minWidth: 242, idealWidth: 282)
+                .frame(minWidth: 250, idealWidth: 292)
             editorPane
                 .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 26)
-        .padding(.top, 4)
-        .padding(.bottom, 16)
+        .padding(.horizontal, 28)
+        .padding(.top, 8)
+        .padding(.bottom, 18)
     }
 
     private var questionList: some View {
@@ -39,90 +40,111 @@ struct AnswerConfigEditor: View {
         }
 
         return VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Text("题目").font(.headline)
+            HStack(spacing: 8) {
+                Text("题目")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(MiuixTheme.ink)
                 Spacer()
-                Text("\(entries.count)/\(questions.count)").font(.caption.monospacedDigit())
-                    .foregroundStyle(StudioStyle.muted)
+                MiuixBadge(
+                    text: "\(entries.count)/\(questions.count)",
+                    color: entries.count == questions.count ? MiuixTheme.primary : MiuixTheme.warning
+                )
             }
             HStack(spacing: 7) {
                 Button { searchFocused = true } label: {
-                    Image(systemName: "magnifyingglass").foregroundStyle(StudioStyle.muted)
+                    Image(systemName: "magnifyingglass")
                 }
-                .buttonStyle(.plain)
+                .miuixIconButton(size: 26)
                 .keyboardShortcut("f", modifiers: .command)
                 .help("搜索题目 ⌘F")
                 .accessibilityLabel("搜索题目")
                 TextField("搜索题号、题目或维度", text: $search)
                     .textFieldStyle(.plain)
                     .focused($searchFocused)
+                    .font(MiuixFont.callout)
+                    .foregroundStyle(MiuixTheme.ink)
                 if !search.isEmpty {
                     Button {
                         search = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                     }
-                    .buttonStyle(.plain)
+                    .miuixIconButton(size: 24)
                     .accessibilityLabel("清空搜索")
                 }
             }
-            .padding(9)
-            .studioField(focused: searchFocused)
-            Picker("筛选题目", selection: $filter) {
-                Text("全部").tag(Filter.all)
-                Text("有逻辑").tag(Filter.logic)
-                Text("有问题").tag(Filter.problems)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .padding(.horizontal, 8)
+            .frame(minHeight: 38)
+            .miuixField(focused: searchFocused, radius: 14)
+            MiuixSegmentedControl(
+                selection: $filter,
+                options: [
+                    MiuixSegmentOption(value: Filter.all, title: "全部"),
+                    MiuixSegmentOption(value: Filter.logic, title: "有逻辑"),
+                    MiuixSegmentOption(value: Filter.problems, title: "有问题"),
+                ]
+            )
             if entries.isEmpty {
-                ContentUnavailableView("找不到题目", systemImage: "magnifyingglass", description: Text("试试别的关键词或筛选条件"))
+                MiuixEmptyState(title: "找不到题目", systemImage: "magnifyingglass", message: "试试别的关键词或筛选条件")
                     .frame(maxHeight: .infinity)
             } else {
                 ScrollViewReader { proxy in
-                    List(selection: $model.selectedQuestionIndex) {
-                        ForEach(entries, id: \.offset) { index, question in
-                            HStack(spacing: 8) {
-                                Text("\(question.displayNum ?? question.num)")
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(StudioStyle.badgeInk)
-                                    .frame(minWidth: 25, minHeight: 25)
-                                    .background(StudioStyle.badge, in: RoundedRectangle(cornerRadius: 7))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(question.title.isEmpty ? "未命名题目" : question.title)
-                                        .font(.subheadline.weight(.medium))
-                                        .lineLimit(1)
-                                    Text([entryLabel(question), dimensions[question.num], logicLabel(question)]
-                                        .compactMap { $0 }.joined(separator: " · "))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        LazyVStack(spacing: 3) {
+                            ForEach(entries, id: \.offset) { index, question in
+                                let selected = model.selectedQuestionIndex == index
+                                MiuixSelectableRow(selected: selected, action: {
+                                    withAnimation(MiuixMotion.quickSpring) { model.selectedQuestionIndex = index }
+                                }) {
+                                    HStack(spacing: 9) {
+                                        Text("\(question.displayNum ?? question.num)")
+                                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(selected ? MiuixTheme.onPrimary : MiuixTheme.badgeInk)
+                                            .frame(minWidth: 26, minHeight: 26)
+                                            .background(
+                                                selected ? MiuixTheme.primary : MiuixTheme.badge,
+                                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            )
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(question.title.isEmpty ? "未命名题目" : question.title)
+                                                .font(.system(size: 13, weight: .medium))
+                                                .foregroundStyle(MiuixTheme.ink)
+                                                .lineLimit(1)
+                                            Text([entryLabel(question), dimensions[question.num], logicLabel(question)]
+                                                .compactMap { $0 }.joined(separator: " · "))
+                                                .font(MiuixFont.caption)
+                                                .foregroundStyle(MiuixTheme.muted)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer(minLength: 0)
+                                        if issues.contains(question.num) {
+                                            Image(systemName: "exclamationmark.circle")
+                                                .foregroundStyle(MiuixTheme.warning)
+                                                .accessibilityLabel("配置需检查")
+                                        } else if question.required {
+                                            Image(systemName: "asterisk")
+                                                .font(.caption2)
+                                                .foregroundStyle(MiuixTheme.muted)
+                                                .accessibilityLabel("必答")
+                                        }
+                                    }
                                 }
-                                Spacer(minLength: 0)
-                                if issues.contains(question.num) {
-                                    Image(systemName: "exclamationmark.circle")
-                                        .foregroundStyle(StudioStyle.warning)
-                                        .accessibilityLabel("配置需检查")
-                                } else if question.required {
-                                    Image(systemName: "asterisk")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityLabel("必答")
-                                }
+                                .id(index)
                             }
-                            .padding(.vertical, 4)
-                            .tag(index)
-                            .id(index)
                         }
+                        .padding(.vertical, 2)
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
-                    .onAppear { proxy.scrollTo(model.selectedQuestionIndex) }
-                    .onChange(of: model.selectedQuestionIndex) { _, index in proxy.scrollTo(index) }
+                    .onAppear { proxy.scrollTo(model.selectedQuestionIndex, anchor: .center) }
+                    .onChange(of: model.selectedQuestionIndex) { _, index in
+                        withAnimation(MiuixMotion.standard) { proxy.scrollTo(index, anchor: .center) }
+                    }
                 }
+                .frame(maxHeight: .infinity)
             }
         }
-        .padding(13)
-        .studioPanel(radius: 16)
+        .padding(14)
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .miuixPanel(radius: 20)
     }
 
     private func logicLabel(_ question: SurveyQuestionMeta) -> String? {
@@ -146,31 +168,36 @@ struct AnswerConfigEditor: View {
     private var editorPane: some View {
         let questions = model.runtimeConfig.questionsInfo
         if model.selectedQuestionIndex >= questions.count {
-            ContentUnavailableView("选择左侧题目", systemImage: "sidebar.leading",
-                                   description: Text("在左侧选择一道题来调整作答分布"))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            MiuixEmptyState(
+                title: "选择左侧题目",
+                systemImage: "sidebar.leading",
+                message: "在左侧选择一道题来调整作答分布"
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let question = questions[model.selectedQuestionIndex]
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    StudioHeading(
+                VStack(alignment: .leading, spacing: 15) {
+                    MiuixPageHeader(
                         title: question.title.isEmpty ? "未命名题目" : question.title,
                         subtitle: "第 \(question.displayNum ?? question.num) 题 · \(entryLabel(question))"
                     )
                     if model.runtimeConfig.reverseFillEnabled, let spec = model.reverseFillSpec,
                        let count = spec.answerCounts[question.num] {
                         let remaining = spec.samples.count - count
-                        Label(remaining == 0 ? "此题全部使用 Excel 答案，以下配置保留备用"
-                              : "此题有 \(count) 个样本使用 Excel，另有 \(remaining) 个样本使用以下配置",
-                              systemImage: "tablecells")
-                            .foregroundStyle(.secondary)
+                        MiuixNotice(
+                            text: remaining == 0 ? "此题全部使用 Excel 答案，以下配置保留备用"
+                                : "此题有 \(count) 个样本使用 Excel，另有 \(remaining) 个样本使用以下配置",
+                            systemImage: "tablecells",
+                            tint: MiuixTheme.primary
+                        )
                     }
-                    CardView(title: "答案配置") { editor(for: question) }
+                    MiuixCard(title: "答案配置", icon: "slider.horizontal.3") { editor(for: question) }
                     answerStrategy(for: question)
                 }
-                .padding(.leading, 12)
-                .padding(.trailing, 2)
-                .padding(.bottom, 4)
+                .padding(.leading, 14)
+                .padding(.trailing, 3)
+                .padding(.bottom, 6)
                 .frame(maxWidth: 900, alignment: .leading)
             }
             .id(question.num)
@@ -193,21 +220,23 @@ struct AnswerConfigEditor: View {
             textEditor(question)
         case "order":
             Label("排序题将自动随机排序全部选项", systemImage: "shuffle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MiuixTheme.onSurfaceSecondary)
         case "location":
             Label("地区题暂不支持自动作答", systemImage: "location.slash")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MiuixTheme.onSurfaceSecondary)
         default:
             Label("该题型不支持编辑", systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MiuixTheme.onSurfaceSecondary)
         }
     }
 
     // MARK: - 单选/量表/下拉：权重
 
     private func weightEditor(_ question: SurveyQuestionMeta, kindLabel: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(kindLabel).font(.subheadline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 11) {
+            Text(kindLabel)
+                .font(MiuixFont.callout)
+                .foregroundStyle(MiuixTheme.onSurfaceSecondary)
             RatioSliders(
                 labels: optionList(question),
                 values: RatioSliderMath.normalizeTo100(optionWeights(question)),
@@ -222,9 +251,11 @@ struct AnswerConfigEditor: View {
                 }
             )
             if question.forcedOptionIndex != nil {
-                Label("题目要求固定选择「\(question.forcedOptionText)」，权重不生效", systemImage: "pin")
-                    .font(.caption)
-                    .foregroundStyle(StudioStyle.warning)
+                MiuixNotice(
+                    text: "题目要求固定选择「\(question.forcedOptionText)」，权重不生效",
+                    systemImage: "pin.fill",
+                    tint: MiuixTheme.warning
+                )
             }
         }
     }
@@ -234,8 +265,8 @@ struct AnswerConfigEditor: View {
     private func probabilityEditor(_ question: SurveyQuestionMeta) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("各选项独立命中概率（%），同时受题目数量限制约束")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .font(MiuixFont.callout)
+                .foregroundStyle(MiuixTheme.onSurfaceSecondary)
             HitRateSliders(
                 labels: optionList(question),
                 values: optionWeights(question)
@@ -244,8 +275,8 @@ struct AnswerConfigEditor: View {
             }
             if let minLimit = intOrNil(question.multiMinLimit), let maxLimit = intOrNil(question.multiMaxLimit) {
                 Text("题目限制：最少选 \(minLimit) 项，最多选 \(maxLimit) 项")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(MiuixFont.caption)
+                    .foregroundStyle(MiuixTheme.muted)
             }
         }
     }
@@ -255,21 +286,24 @@ struct AnswerConfigEditor: View {
     private func matrixEditor(_ question: SurveyQuestionMeta) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("按行设置各列权重（切换行编辑，运行时逐行独立抽取）")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Picker("编辑行", selection: Binding(
-                get: { min(matrixRow, max(0, question.rows - 1)) },
-                set: { matrixRow = $0 }
-            )) {
-                ForEach(0..<max(1, question.rows), id: \.self) { row in
-                    Text(row < question.rowTexts.count && !question.rowTexts[row].isEmpty
-                         ? question.rowTexts[row]
-                         : "第 \(row + 1) 行").tag(row)
-                }
-            }
-            .pickerStyle(.menu)
+                .font(MiuixFont.callout)
+                .foregroundStyle(MiuixTheme.onSurfaceSecondary)
+            let rows = max(1, question.rows)
+            MiuixMenuPicker(
+                label: "编辑行",
+                options: (0..<rows).map { row in
+                    MiuixSegmentOption(
+                        value: row,
+                        title: row < question.rowTexts.count && !question.rowTexts[row].isEmpty
+                            ? question.rowTexts[row] : "第 \(row + 1) 行"
+                    )
+                },
+                selection: Binding(
+                    get: { min(matrixRow, max(0, question.rows - 1)) },
+                    set: { matrixRow = $0 }
+                )
+            )
             .frame(width: 260)
-
             let row = min(matrixRow, max(0, question.rows - 1))
             RatioSliders(
                 labels: optionList(question),
@@ -281,23 +315,24 @@ struct AnswerConfigEditor: View {
         }
     }
 
-    @State private var matrixRow = 0
-
     // MARK: - 滑块
 
     private func sliderEditor(_ question: SurveyQuestionMeta) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             let minValue = doubleOrZero(question.sliderMin, fallback: 0)
             let maxValue = doubleOrZero(question.sliderMax, fallback: 100)
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 Text("目标值（范围 \(formatValue(minValue)) ~ \(formatValue(maxValue))）")
+                    .font(MiuixFont.callout)
                     .frame(width: 220, alignment: .leading)
-                Slider(value: sliderTargetBinding(question, min: minValue, max: maxValue),
-                       in: minValue...maxValue)
+                MiuixSlider(
+                    value: sliderTargetBinding(question, min: minValue, max: maxValue),
+                    in: minValue...maxValue
+                )
                 Text(formatValue(currentSliderTarget(question)))
-                    .monospacedDigit()
+                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
                     .frame(width: 52, alignment: .trailing)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MiuixTheme.primary)
             }
         }
     }
@@ -308,75 +343,97 @@ struct AnswerConfigEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             if question.textInputs > 1 {
                 Text("多空填空：用 \(multiTextDelimiter) 分隔各空答案（当前 \(question.textInputs) 空）")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(MiuixFont.callout)
+                    .foregroundStyle(MiuixTheme.onSurfaceSecondary)
                 ForEach(0..<min(question.textInputs, question.textInputLabels.count), id: \.self) { blank in
                     let label = blank < question.textInputLabels.count ? question.textInputLabels[blank] : "第\(blank + 1)空"
-                    Text(label).font(.caption).foregroundStyle(.secondary)
+                    Text(label).font(MiuixFont.caption).foregroundStyle(MiuixTheme.muted)
                 }
             } else {
                 Text("候选答案（多行 = 多个候选，随机抽取）")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(MiuixFont.callout)
+                    .foregroundStyle(MiuixTheme.onSurfaceSecondary)
             }
             TextEditor(text: textCandidatesBinding(question))
-                .font(.system(.body, design: .monospaced))
-                .frame(minHeight: 90)
-                .border(StudioStyle.border)
+                .font(.system(size: 14, design: .monospaced))
+                .foregroundStyle(MiuixTheme.ink)
+                .frame(minHeight: 110)
+                .scrollContentBackground(.hidden)
+                .padding(9)
+                .background(MiuixTheme.secondaryVariant, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(MiuixTheme.outline.opacity(0.70), lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
 
             if let index = entryIndex(questionNum: question.num) {
                 Toggle("使用自定义 AI 填空", isOn: $model.runtimeConfig.questionEntries[index].aiEnabled)
+                    .toggleStyle(.miuix)
             }
 
-            Picker("随机模式", selection: textModeBinding(question)) {
-                Text("固定文本").tag(textRandomNone)
-                Text("随机姓名").tag(textRandomName)
-                Text("随机手机号").tag(textRandomMobile)
-                Text("随机整数").tag(textRandomInteger)
-            }
-            .pickerStyle(.radioGroup)
-            .frame(width: 260)
-
-            HStack(spacing: 8) {
-                TextField("随机整数下限", value: $model.textIntMin, format: .number.grouping(.never))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 90)
+            MiuixRadioGroup(
+                options: [
+                    MiuixSegmentOption(value: textRandomNone, title: "固定文本"),
+                    MiuixSegmentOption(value: textRandomName, title: "随机姓名"),
+                    MiuixSegmentOption(value: textRandomMobile, title: "随机手机号"),
+                    MiuixSegmentOption(value: textRandomInteger, title: "随机整数"),
+                ],
+                selection: textModeBinding(question)
+            )
+            HStack(alignment: .bottom, spacing: 8) {
+                MiuixOptionalIntField("随机整数下限", value: $model.textIntMin, width: 100)
                 Text("~")
-                TextField("随机整数上限", value: $model.textIntMax, format: .number.grouping(.never))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 90)
+                    .foregroundStyle(MiuixTheme.muted)
+                    .padding(.bottom, 10)
+                MiuixOptionalIntField("随机整数上限", value: $model.textIntMax, width: 100)
                 Button("应用整数范围") {
                     applyTextIntRange(question)
                 }
+                .miuixButton(.secondary)
             }
         }
     }
 
-    // MARK: - Entry 读写辅助
+// MARK: - Entry 读写辅助
 
     @ViewBuilder
     private func answerStrategy(for question: SurveyQuestionMeta) -> some View {
         let type = DefaultQuestionEntries.entryType(for: question)
         if ["single", "dropdown", "multiple", "score", "scale", "matrix"].contains(type),
            let index = entryIndex(questionNum: question.num) {
-            Divider()
-            Picker("比例模式", selection: $model.runtimeConfig.questionEntries[index].distributionMode) {
-                Text("随机").tag("random")
-                Text("按权重抽取").tag("weighted")
-                Text("严格比例").tag("custom")
-            }
-            if type != "multiple" {
-                TextField("信度维度（可选）", text: Binding(
-                    get: { model.runtimeConfig.questionEntries[index].dimension ?? "" },
-                    set: { model.runtimeConfig.questionEntries[index].dimension = $0.isEmpty ? nil : $0 }
-                ))
-            }
-            ForEach(question.fillableOptions, id: \.self) { option in
-                let captions = optionList(question)
-                if captions.indices.contains(option) {
-                    TextField("「\(captions[option])」补充文本，每行一个候选", text: optionFillBinding(entry: index, option: option), axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(2...4)
+            MiuixCard(title: "作答策略", subtitle: "决定选项分布与信度维度", icon: "slider.horizontal.3") {
+                VStack(alignment: .leading, spacing: 13) {
+                    MiuixSegmentedControl(
+                        selection: $model.runtimeConfig.questionEntries[index].distributionMode,
+                        options: [
+                            MiuixSegmentOption(value: "random", title: "随机"),
+                            MiuixSegmentOption(value: "weighted", title: "按权重抽取"),
+                            MiuixSegmentOption(value: "custom", title: "严格比例"),
+                        ]
+                    )
+                    if type != "multiple" {
+                        MiuixTextField(
+                            "信度维度（可选）",
+                            prompt: "留空表示不归组",
+                            text: Binding(
+                                get: { model.runtimeConfig.questionEntries[index].dimension ?? "" },
+                                set: { model.runtimeConfig.questionEntries[index].dimension = $0.isEmpty ? nil : $0 }
+                            )
+                        )
+                    }
+                    ForEach(question.fillableOptions, id: \.self) { option in
+                        let captions = optionList(question)
+                        if captions.indices.contains(option) {
+                            MiuixTextField(
+                                "「\(captions[option])」补充文本",
+                                prompt: "每行一个候选",
+                                text: optionFillBinding(entry: index, option: option),
+                                axis: .vertical,
+                                lineLimit: 2...4
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -254,7 +254,7 @@ struct FeedbackIcon: View {
     var body: some View {
         ZStack {
             BubbleShape()
-                .fill(StudioStyle.accent.opacity(0.9))
+                .fill(MiuixTheme.accent.opacity(0.9))
             VStack(spacing: size * 0.05) {
                 Capsule().fill(.white).frame(width: size * 0.08, height: size * 0.28)
                 Circle().fill(.white).frame(width: size * 0.09, height: size * 0.09)
@@ -287,13 +287,13 @@ struct DocsIcon: View {
     var body: some View {
         ZStack {
             BookShape()
-                .stroke(StudioStyle.accent, lineWidth: size * 0.07)
-                .background(BookShape().fill(StudioStyle.accent.opacity(0.12)))
+                .stroke(MiuixTheme.accent, lineWidth: size * 0.07)
+                .background(BookShape().fill(MiuixTheme.accent.opacity(0.12)))
             Path { p in
                 p.move(to: CGPoint(x: size * 0.5, y: size * 0.22))
                 p.addLine(to: CGPoint(x: size * 0.5, y: size * 0.86))
             }
-            .stroke(StudioStyle.accent, lineWidth: size * 0.07)
+            .stroke(MiuixTheme.accent, lineWidth: size * 0.07)
         }
         .frame(width: size, height: size)
     }
@@ -320,29 +320,28 @@ struct LinkRow<Icon: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: 13) {
                 icon
-                    .frame(width: 36, height: 36)
-                    .background(.quinary, in: RoundedRectangle(cornerRadius: 9))
-                VStack(alignment: .leading, spacing: 2) {
+                    .frame(width: 40, height: 40)
+                    .background(MiuixTheme.primaryContainer, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(MiuixTheme.ink)
                     Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(MiuixFont.caption)
+                        .foregroundStyle(MiuixTheme.muted)
+                        .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 Image(systemName: "arrow.up.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(MiuixTheme.primary)
+                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .studioPanel(radius: 12)
+        .miuixTileButton(radius: 18)
     }
 }
 

@@ -57,7 +57,7 @@
 | 层 | 技术 | 对标官方 |
 |----|------|---------|
 | 语言 | Swift 6（严格并发） | Python 3.13 |
-| UI | SwiftUI（最低 macOS 14） | PySide6 + Fluent Widgets |
+| UI | SwiftUI + Miuix 设计语言（原生组件移植） | PySide6 + Fluent Widgets |
 | 异步 | Swift Concurrency（actor / TaskGroup / AsyncStream） | asyncio |
 | HTTP | URLSession | httpx |
 | HTML 解析 | SwiftSoup（Jsoup 同源移植，唯一第三方依赖） | BeautifulSoup4 |
@@ -67,7 +67,7 @@
 | 二维码 | CoreImage CIQRCodeDetector | zxing-cpp |
 | 测试 | XCTest | pytest（对标 CI/unit_tests/） |
 
-> **依赖纪律**（沿用安卓端体积优化教训）：不引入带 native 库的依赖，优先纯 Swift 实现。当前唯一第三方依赖是 SwiftSoup。
+> **依赖纪律**（沿用安卓端体积优化教训）：不引入带 native 库的依赖，优先纯 Swift 实现。当前唯一第三方依赖是 SwiftSoup。界面采用 compose-miuix-ui/miuix 的设计语言，但以 SwiftUI 原生组件实现，不引入 Compose 运行时。
 
 ## 项目结构
 

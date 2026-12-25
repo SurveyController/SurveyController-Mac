@@ -1,4 +1,5 @@
 // 对标官方 5.0 主窗口：左侧 任务/日志/设置/更多，任务页为 6 步向导。
+// 外观移植 compose-miuix-ui/miuix 的色彩、圆角与交互反馈。
 
 import SwiftUI
 
@@ -14,23 +15,29 @@ enum AppPage: String, Hashable, Identifiable, CaseIterable {
     var systemImage: String {
         switch self {
         case .task: return "square.grid.2x2"
-        case .settings: return "gearshape"
+        case .settings: return "slider.horizontal.3"
         case .community: return "bubble.left.and.bubble.right"
-        case .logs: return "doc.text"
+        case .logs: return "text.alignleft"
         case .about: return "info.circle"
         }
     }
 }
 
 struct MainWindow: View {
-    @State private var model = AppModel()
-    @State private var selection: AppPage = .task
-    @State private var hoveredPage: AppPage?
+    @State private var model: AppModel
+    @State private var selection: AppPage
+
+    init(initialModel: AppModel? = nil, initialSelection: AppPage = .task) {
+        _model = State(initialValue: initialModel ?? AppModel())
+        _selection = State(initialValue: initialSelection)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Rectangle().fill(StudioStyle.border).frame(width: 1)
+            Rectangle()
+                .fill(MiuixTheme.dividerLine)
+                .frame(width: 1)
             Group {
                 switch selection {
                 case .task: WizardView(model: model)
@@ -41,112 +48,138 @@ struct MainWindow: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(StudioStyle.canvas)
+            .background(MiuixTheme.background)
         }
-        .foregroundStyle(StudioStyle.ink, StudioStyle.muted)
-        .tint(StudioStyle.accent)
-        .toolbarBackground(StudioStyle.toolbar, for: .windowToolbar)
+        .foregroundStyle(MiuixTheme.ink, MiuixTheme.muted)
+        .tint(MiuixTheme.primary)
+        .background(MiuixTheme.background)
+        .toolbarBackground(MiuixTheme.background, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
         .navigationTitle("SurveyController")
         .frame(minWidth: 970, minHeight: 650)
         .overlay(alignment: .bottom) {
             if !model.toastMessage.isEmpty {
                 toastView
+                    .padding(.bottom, 20)
+                    .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.96, anchor: .bottom)))
             }
         }
+        .animation(MiuixMotion.spring, value: model.toastMessage)
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 10) {
-                StudioMark()
+        VStack(alignment: .leading, spacing: 22) {
+            HStack(spacing: 11) {
+                MiuixMark(size: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("SurveyController").font(.system(size: 13, weight: .semibold))
+                    Text("SurveyController")
+                        .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.92)
-                        .foregroundStyle(StudioStyle.ink)
-                    Text("macOS").font(.caption).foregroundStyle(StudioStyle.muted)
+                        .minimumScaleFactor(0.9)
+                        .foregroundStyle(MiuixTheme.ink)
+                    Text("macOS 工作区")
+                        .font(MiuixFont.caption)
+                        .foregroundStyle(MiuixTheme.muted)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
 
             VStack(alignment: .leading, spacing: 5) {
-                navigationItem(.task)
-                navigationItem(.logs)
-                navigationItem(.settings)
-                navigationItem(.community)
-                navigationItem(.about)
+                Text("导航")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(MiuixTheme.muted)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 3)
+                ForEach(AppPage.allCases) { page in
+                    navigationItem(page)
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 16)
 
             if model.isRunning {
                 Button {
-                    selection = .task
+                    withAnimation(MiuixMotion.spring) { selection = .task }
                 } label: {
-                    Label(model.progress.phase == .paused ? "任务已暂停" : "任务运行中", systemImage: "waveform.path")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(StudioStyle.accent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(11)
-                        .background(StudioStyle.accentFill, in: RoundedRectangle(cornerRadius: 11))
+                    HStack(spacing: 8) {
+                        Image(systemName: "waveform.path")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(model.progress.phase == .paused ? "任务已暂停" : "任务运行中")
+                            .font(.system(size: 13, weight: .semibold))
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
+                .miuixButton(.tinted, size: .large)
+                .help("回到运行控制台")
             }
-            Text("版本 \(AppVersion.version)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(StudioStyle.muted)
-                .padding(.horizontal, 8)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("版本 \(AppVersion.version)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(MiuixTheme.muted)
+                Text("为 macOS 原生打造")
+                    .font(.system(size: 10))
+                    .foregroundStyle(MiuixTheme.onSurfaceVariantActions)
+            }
+            .padding(.horizontal, 8)
         }
         .padding(.vertical, 22)
         .padding(.horizontal, 14)
-        .frame(width: 206)
+        .frame(width: 222)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(StudioStyle.toolbar)
+        .background(MiuixTheme.background)
     }
 
     private func navigationItem(_ page: AppPage) -> some View {
         let selected = page == selection
-        let hovered = page == hoveredPage
-        return Button {
-            selection = page
-        } label: {
-            HStack(spacing: 9) {
-                Image(systemName: page.systemImage).frame(width: 21)
+        return MiuixSelectableRow(selected: selected, action: {
+            withAnimation(MiuixMotion.spring) { selection = page }
+        }) {
+            HStack(spacing: 10) {
+                Image(systemName: page.systemImage)
+                    .font(.system(size: 14, weight: selected ? .semibold : .medium))
+                    .frame(width: 20)
                 Text(page.rawValue)
+                    .font(.system(size: 14, weight: selected ? .semibold : .medium))
                 Spacer(minLength: 0)
+                if page == .logs, !model.logs.isEmpty {
+                    Text("\(model.logs.count)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(selected ? MiuixTheme.primary : MiuixTheme.muted)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(MiuixTheme.surface.opacity(selected ? 0.65 : 0.55), in: Capsule())
+                }
             }
-            .font(.system(size: 13, weight: selected ? .semibold : .medium))
-            .foregroundStyle(selected ? StudioStyle.accent : hovered ? StudioStyle.ink : StudioStyle.muted)
-            .padding(.horizontal, 10)
-            .frame(height: 39)
-            .background(selected ? StudioStyle.accentFill : hovered ? StudioStyle.hover : .clear, in: RoundedRectangle(cornerRadius: 11))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { active in
-            if active {
-                hoveredPage = page
-            } else if hoveredPage == page {
-                hoveredPage = nil
-            }
+            .foregroundStyle(selected ? MiuixTheme.primary : MiuixTheme.onSurfaceSecondary)
+            .padding(.vertical, 4)
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var toastView: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: toastIcon)
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(toastColor)
+                .frame(width: 27, height: 27)
+                .background(toastColor.opacity(0.14), in: Circle())
             Text(model.toastMessage)
+                .font(MiuixFont.body)
+                .foregroundStyle(MiuixTheme.ink)
+                .lineLimit(2)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(StudioStyle.popup, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(StudioStyle.border))
-        .shadow(radius: 6)
-        .padding(.bottom, 18)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .background(MiuixTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(MiuixTheme.dividerLine, lineWidth: 0.5)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+        .accessibilityElement(children: .combine)
     }
 
     private var toastIcon: String {
@@ -156,9 +189,9 @@ struct MainWindow: View {
     }
 
     private var toastColor: Color {
-        if model.toastMessage.contains("成功") || model.toastMessage.contains("完成") { return StudioStyle.success }
-        if model.toastMessage.contains("失败") || model.toastMessage.contains("错误") { return StudioStyle.danger }
-        return StudioStyle.accent
+        if model.toastMessage.contains("成功") || model.toastMessage.contains("完成") { return MiuixTheme.success }
+        if model.toastMessage.contains("失败") || model.toastMessage.contains("错误") { return MiuixTheme.danger }
+        return MiuixTheme.primary
     }
 }
 

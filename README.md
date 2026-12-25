@@ -8,8 +8,8 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="查看 GPL-3.0 许可证"></a>
   </p>
   <p><a href="#下载安装">安装说明</a> · <a href="#功能特性">功能特性</a> · <a href="#交流与贡献">交流与贡献</a></p>
-  <p><a href="static/screenshot/workspace-dark.png"><img src="static/screenshot/workspace-dark.png" alt="macOS 深色工作台，显示问卷链接输入、二维码图片与配置导入入口" width="760"></a></p>
-  <p><sub>v1.2.0 · macOS 深色工作台</sub></p>
+  <p><a href="static/screenshot/workspace-dark.png"><img src="static/screenshot/workspace-dark.png" alt="Miuix 设计语言的 macOS 深色工作台，显示问卷链接输入、已解析问卷、二维码导入与配置导入入口" width="760"></a></p>
+  <p><sub>v1.3.6 · Miuix 设计语言（SwiftUI 原生移植）· 深色工作台</sub></p>
 </div>
 
 > [!IMPORTANT]
@@ -26,11 +26,13 @@
 | 从 Excel 反填 | 支持 | — | — |
 | 设置作答日期窗口 | — | — | 支持 |
 
-Mac 端使用 SwiftUI 原生工作区，支持配置导入导出、任务暂停与恢复、运行日志存档。任务参数可调整并发、提交间隔、代理地区和设备类型，量表题支持信度计划。配置文件可用于在桌面端和移动端之间迁移设置，具体可用项受问卷平台和题型影响。
+Mac 端使用 SwiftUI 原生工作区，界面按 Miuix 设计语言以 SwiftUI 原生组件重写，支持配置导入导出、任务暂停与恢复、运行日志存档。任务参数可调整并发、提交间隔、代理地区和设备类型，量表题支持信度计划。配置文件可用于在桌面端和移动端之间迁移设置，具体可用项受问卷平台和题型影响。
 
 工作台支持题目搜索、配置检查跳转和离线试跑。使用同一份配置和随机种子，可以在本机复现最多 20 份样例，查看逐题答案、规则命中和选项分布。试跑只生成本地预览，AI 填空显示占位文本。
 
 可按题号、题目或维度名搜索，选择「有逻辑」查看跳题与显隐条件。导入 Excel 后，完整覆盖的题目优先使用表格答案。部分覆盖时可展开查看有多少份样本需要题目配置。新建配置默认信度系数为 0.75，导入已有配置时保留原值。
+
+界面采用 Miuix 设计语言：统一的色彩与圆角令牌、填充式滑块、弹性开关、分段选择和弹出选择器均为 SwiftUI 原生实现。可查看[浅色工作台](static/screenshot/workspace-light.png)、[深色题目编辑器](static/screenshot/editor-dark.png)与[浅色题目编辑器](static/screenshot/editor-light.png)。
 
 在问卷页按 ⌘O 导入配置，在答案页按 ⌘F 搜索题目，在检查页按 ⌘S 导出配置。向导底部的上一步和下一步分别支持 ⌘[ 和 ⌘]。
 
@@ -71,6 +73,7 @@ xcodebuild -project SurveyController.xcodeproj -scheme SurveyController test
 - 遇到问题时，请提供应用版本、macOS 版本、复现步骤和预期结果。分享截图或日志前请隐去密钥和问卷数据。 [GitHub Issues](https://github.com/SurveyController/SurveyController-Mac/issues)
 - 欢迎贡献 macOS 原生交互、题型兼容性和测试用例。 [贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md)
 - 开发者可以从上游核心库了解平台和题型的适配方式。 [surveycore-py](https://github.com/SurveyController/surveycore-py)
+- 界面设计语言参考 [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)，以原生 SwiftUI 组件实现。
 - QQ 交流群 **346131215**。
 
 <img src="assets/community_qr.png" alt="SurveyController QQ 交流群二维码" width="152">

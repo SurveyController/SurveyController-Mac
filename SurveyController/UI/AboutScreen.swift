@@ -1,4 +1,4 @@
-// 对标 software/ui/pages/more/about.py + donate —— 品牌图标化重设计。
+// 对标 software/ui/pages/more/about.py + donate —— Miuix 风格品牌信息页。
 
 import SwiftUI
 
@@ -8,7 +8,7 @@ struct AboutScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                StudioHeading(title: "关于", icon: "info.circle")
+                MiuixPageHeader(title: "关于", subtitle: "版本、更新与项目资源", icon: "info.circle")
                 header
                 disclaimer
                 linksSection
@@ -27,23 +27,28 @@ struct AboutScreen: View {
     // MARK: - 头部
 
     private var header: some View {
-        HStack(spacing: 18) {
-            StudioMark(size: 62)
+        HStack(alignment: .center, spacing: 18) {
+            MiuixMark(size: 64)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
                     Text("SurveyController for Mac")
-                        .font(.title2.bold())
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(MiuixTheme.ink)
                     versionBadge
                 }
                 Text("一站式问卷自动化处理程序 macOS 端 · 跟进官方 v\(AppVersion.alignedOfficialVersion)")
-                    .foregroundStyle(.secondary)
+                    .font(MiuixFont.callout)
+                    .foregroundStyle(MiuixTheme.muted)
                 HStack(spacing: 8) {
                     Button {
                         Task { await model.checkForUpdates() }
                     } label: {
                         switch model.updateState {
                         case .checking:
-                            ProgressView().controlSize(.small)
+                            HStack(spacing: 6) {
+                                MiuixSpinner(size: 12)
+                                Text("正在检查")
+                            }
                         case .latest:
                             Label("已是最新", systemImage: "checkmark.seal.fill")
                         case .outdated(let version, _):
@@ -54,67 +59,58 @@ struct AboutScreen: View {
                             Label("检查更新", systemImage: "sparkles")
                         }
                     }
-                    .controlSize(.small)
+                    .miuixButton(.secondary, size: .small)
                     .disabled(model.updateState == .checking)
 
                     if case .outdated(_, let url) = model.updateState {
                         Button {
                             model.openReleasePage(url)
                         } label: {
-                            Text("前往下载").studioActionLabel()
+                            Label("前往下载", systemImage: "arrow.down.circle.fill")
                         }
-                        .controlSize(.small)
-                        .buttonStyle(.borderedProminent)
-                        .tint(StudioStyle.accent)
+                        .miuixButton(.primary, size: .small)
                     }
+                    Spacer(minLength: 0)
                 }
             }
-            Spacer()
         }
-        .padding(20)
-        .studioPanel()
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MiuixTheme.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
     @ViewBuilder
     private var versionBadge: some View {
         let text: (String, Color)? = {
             switch model.updateState {
-            case .latest: return ("最新", StudioStyle.success)
-            case .outdated: return ("可更新", StudioStyle.warning)
-            default: return ("v\(AppVersion.version)", .secondary)
+            case .latest: return ("最新", MiuixTheme.success)
+            case .outdated: return ("可更新", MiuixTheme.warning)
+            default: return ("v\(AppVersion.version)", MiuixTheme.primary)
             }
         }()
         if let (label, color) = text {
-            Text(label)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(color.opacity(0.14), in: Capsule())
-                .foregroundStyle(color)
+            MiuixBadge(text: label, color: color)
         }
     }
 
     // MARK: - 免责声明
 
     private var disclaimer: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.title3)
-                .foregroundStyle(StudioStyle.warning)
-            Text("本项目仅供 HTTP 接口自动化学习与测试使用。请确保拥有目标测试问卷的授权，严禁污染他人问卷数据！")
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(StudioStyle.warning.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+        MiuixNotice(
+            text: "本项目仅供 HTTP 接口自动化学习与测试使用。请确保拥有目标测试问卷的授权，严禁污染他人问卷数据！",
+            systemImage: "exclamationmark.triangle.fill",
+            tint: MiuixTheme.warning
+        )
     }
 
     // MARK: - 链接
 
     private var linksSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("链接").font(.headline)
+            Text("链接")
+                .font(MiuixFont.section)
+                .foregroundStyle(MiuixTheme.ink)
+                .padding(.leading, 4)
             VStack(spacing: 8) {
                 LinkRow(title: "GitHub 仓库", subtitle: "源码 · Issue · Release") {
                     GitHubIcon(size: 22)
@@ -148,26 +144,21 @@ struct AboutScreen: View {
     // MARK: - 许可
 
     private var licenseSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("开源许可").font(.headline)
+        MiuixCard(
+            title: "开源许可",
+            subtitle: "分发程序或修改版本时，必须按 GPL-3.0 要求提供相应源代码",
+            icon: "checkmark.seal.fill"
+        ) {
             HStack(spacing: 12) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.title3)
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("GPL-3.0").font(.body.weight(.semibold))
-                    Text("分发程序或修改版本时，必须按 GPL-3.0 要求提供相应源代码")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+                Text("GPL-3.0")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(MiuixTheme.ink)
+                Spacer(minLength: 12)
                 Button("查看协议") {
                     NSWorkspace.shared.open(URL(string: "https://github.com/SurveyController/SurveyController-Mac/blob/main/LICENSE")!)
                 }
-                .controlSize(.small)
+                .miuixButton(.secondary, size: .small)
             }
-            .padding(14)
-            .studioPanel(radius: 12)
         }
     }
 }

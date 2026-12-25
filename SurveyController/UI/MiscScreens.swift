@@ -12,25 +12,40 @@ struct LogsScreen: View {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let lines = model.logs.enumerated().filter { query.isEmpty || $0.element.localizedCaseInsensitiveContains(query) }
 
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 12) {
             if !embedded {
-                StudioHeading(title: "运行日志", subtitle: "查看任务记录，搜索并复制所需内容。", icon: "text.alignleft")
+                MiuixPageHeader(
+                    title: "运行日志",
+                    subtitle: "查看任务记录，搜索并复制所需内容。",
+                    icon: "text.alignleft"
+                )
             }
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 9) {
-                    if embedded { Text("运行日志").font(.headline) }
-                    Text("\(lines.count) 行").font(.caption.monospacedDigit()).foregroundStyle(StudioStyle.muted)
-                    Spacer()
+                HStack(spacing: 8) {
+                    if embedded {
+                        Text("运行日志")
+                            .font(MiuixFont.section)
+                            .foregroundStyle(MiuixTheme.ink)
+                    }
+                    MiuixBadge(text: "\(lines.count) 行", color: MiuixTheme.primary)
+                    Spacer(minLength: 8)
                     HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(StudioStyle.muted)
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(MiuixTheme.muted)
+                            .accessibilityHidden(true)
                         TextField("搜索日志", text: $search)
                             .textFieldStyle(.plain)
                             .focused($searchFocused)
+                            .font(MiuixFont.caption)
+                            .foregroundStyle(MiuixTheme.ink)
                     }
-                    .padding(8)
-                    .frame(maxWidth: 170)
-                    .studioField(focused: searchFocused)
-                    Toggle("自动滚动", isOn: $autoScroll).controlSize(.small)
+                    .padding(.horizontal, 9)
+                    .frame(maxWidth: 200, minHeight: 30)
+                    .miuixField(focused: searchFocused, radius: 11)
+                    Toggle("自动滚动", isOn: $autoScroll)
+                        .toggleStyle(.miuix)
+                        .fixedSize()
                     Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(model.logs.joined(separator: "\n"), forType: .string)
@@ -38,18 +53,23 @@ struct LogsScreen: View {
                     } label: {
                         Label("复制", systemImage: "doc.on.doc")
                     }
+                    .miuixButton(.secondary, size: .small)
                     .disabled(model.logs.isEmpty)
-                    Button("清空") { model.logs.removeAll() }.disabled(model.logs.isEmpty)
+                    Button("清空") {
+                        withAnimation(MiuixMotion.standard) { model.logs.removeAll() }
+                    }
+                    .miuixButton(.secondary, size: .small)
+                    .disabled(model.logs.isEmpty)
                 }
-                .controlSize(.small)
-                .padding(.horizontal, 13)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                Rectangle().fill(StudioStyle.border).frame(height: 1)
+                Rectangle().fill(MiuixTheme.dividerLine).frame(height: 1)
 
                 if lines.isEmpty {
-                    ContentUnavailableView(
-                        query.isEmpty ? "暂无日志" : "没有匹配的日志",
-                        systemImage: query.isEmpty ? "text.alignleft" : "magnifyingglass"
+                    MiuixEmptyState(
+                        title: query.isEmpty ? "暂无日志" : "没有匹配的日志",
+                        systemImage: query.isEmpty ? "text.alignleft" : "magnifyingglass",
+                        message: query.isEmpty ? "运行任务后日志会显示在这里" : "试试别的关键词"
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -57,16 +77,21 @@ struct LogsScreen: View {
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(lines, id: \.offset) { index, line in
-                                    HStack(alignment: .center, spacing: 10) {
-                                        Circle().fill(lineColor(line)).frame(width: 6, height: 6).accessibilityHidden(true)
+                                    HStack(alignment: .top, spacing: 9) {
+                                        Circle()
+                                            .fill(lineColor(line))
+                                            .frame(width: 6, height: 6)
+                                            .padding(.top, 5)
+                                            .accessibilityHidden(true)
                                         Text(line)
-                                            .font(.system(.caption, design: .monospaced))
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundStyle(MiuixTheme.onSurfaceSecondary)
                                             .textSelection(.enabled)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
-                                    .padding(.horizontal, 13)
-                                    .padding(.vertical, 6)
-                                    .background(index.isMultiple(of: 2) ? StudioStyle.canvas.opacity(0.6) : .clear)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 7)
+                                    .background(index.isMultiple(of: 2) ? MiuixTheme.surfaceContainer.opacity(0.82) : Color.clear)
                                     .id(index)
                                 }
                             }
@@ -74,22 +99,26 @@ struct LogsScreen: View {
                         }
                         .onChange(of: model.logs.count) {
                             if autoScroll, let last = lines.last?.offset {
-                                proxy.scrollTo(last, anchor: .bottom)
+                                withAnimation(MiuixMotion.standard) {
+                                    proxy.scrollTo(last, anchor: .bottom)
+                                }
                             }
                         }
                     }
                 }
             }
-            .studioPanel(radius: 15)
+            .background(MiuixTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .padding(embedded ? 0 : 26)
+        .padding(embedded ? 0 : 28)
+        .frame(maxWidth: embedded ? .infinity : 980, alignment: .leading)
     }
 
     private func lineColor(_ line: String) -> Color {
-        if line.contains("失败") || line.contains("错误") { return StudioStyle.danger }
-        if line.contains("成功") { return StudioStyle.success }
-        if line.contains("警告") || line.contains("风控") { return StudioStyle.warning }
-        return StudioStyle.muted
+        if line.contains("失败") || line.contains("错误") { return MiuixTheme.danger }
+        if line.contains("成功") { return MiuixTheme.success }
+        if line.contains("警告") || line.contains("风控") { return MiuixTheme.warning }
+        return MiuixTheme.muted
     }
 }
 
@@ -99,83 +128,99 @@ struct SettingsScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
-                StudioHeading(title: "设置", subtitle: "管理通知、自定义 AI 和本机文件。", icon: "slider.horizontal.3")
-                CardView(title: "通知") {
+            VStack(alignment: .leading, spacing: 16) {
+                MiuixPageHeader(
+                    title: "设置",
+                    subtitle: "管理通知、自定义 AI 和本机文件。",
+                    icon: "slider.horizontal.3"
+                )
+
+                MiuixCard(title: "通知", subtitle: "任务结束后的系统反馈", icon: "bell") {
                     Toggle("任务完成后发送系统通知", isOn: Binding(
                         get: { model.shouldNotifyTaskResult },
                         set: { model.shouldNotifyTaskResult = $0 }
                     ))
+                    .toggleStyle(.miuix)
                 }
 
-                CardView(title: "自定义 AI") {
-                    Grid(alignment: .leading, horizontalSpacing: 15, verticalSpacing: 10) {
-                        GridRow {
-                            Text("服务地址")
-                            TextField("API Base URL", text: $model.aiSettings.baseURL)
-                        }
-                        GridRow {
-                            Text("API 密钥")
-                            SecureField("API Key", text: $model.aiSettings.apiKey)
-                        }
-                        GridRow {
-                            Text("模型")
-                            TextField("模型名称", text: $model.aiSettings.model)
-                        }
-                        GridRow {
-                            Text("接口协议")
-                            Picker("接口协议", selection: $model.aiSettings.protocolName) {
-                                Text("自动").tag("auto")
-                                Text("Chat Completions").tag("chat_completions")
-                                Text("Responses").tag("responses")
+                MiuixCard(title: "自定义 AI", subtitle: "密钥存入 macOS 钥匙串，导出配置时默认省略。", icon: "sparkles") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        MiuixTextField("服务地址", prompt: "API Base URL", text: $model.aiSettings.baseURL)
+                        MiuixSecureField("API 密钥", prompt: "API Key", text: $model.aiSettings.apiKey)
+                        MiuixTextField("模型", prompt: "模型名称", text: $model.aiSettings.model)
+                        MiuixMenuPicker(
+                            label: "接口协议",
+                            options: [
+                                MiuixSegmentOption(value: "auto", title: "自动"),
+                                MiuixSegmentOption(value: "chat_completions", title: "Chat Completions"),
+                                MiuixSegmentOption(value: "responses", title: "Responses"),
+                            ],
+                            selection: $model.aiSettings.protocolName
+                        )
+                        MiuixTextField("系统提示词", prompt: "可选", text: $model.aiSettings.systemPrompt)
+                        HStack(spacing: 10) {
+                            Spacer(minLength: 0)
+                            Button(action: model.saveAISettings) {
+                                Label("保存 AI 设置", systemImage: "checkmark")
                             }
-                            .labelsHidden()
+                            .miuixButton(.primary)
                         }
-                        GridRow {
-                            Text("系统提示词")
-                            TextField("可选", text: $model.aiSettings.systemPrompt)
-                        }
-                    }
-                    HStack {
-                        Text("密钥存入 macOS 钥匙串。").font(.caption).foregroundStyle(StudioStyle.muted)
-                        Spacer()
-                        Button(action: model.saveAISettings) {
-                            Text("保存 AI 设置").studioActionLabel()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(StudioStyle.accent)
                     }
                 }
 
-                CardView(title: "配置文件") {
-                    HStack {
+                MiuixCard(title: "配置文件", icon: "folder") {
+                    HStack(alignment: .top, spacing: 12) {
                         Text(AppModel.configDirectory.path)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(StudioStyle.muted)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(MiuixTheme.muted)
                             .textSelection(.enabled)
-                        Spacer()
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 12)
                         Button("在 Finder 中打开") { NSWorkspace.shared.open(AppModel.configDirectory) }
+                            .miuixButton(.secondary, size: .small)
                     }
                 }
 
-                CardView(title: "运行日志存档") {
-                    HStack {
-                        Text("每次运行自动存档，保留最近 10 份")
-                            .font(.caption).foregroundStyle(StudioStyle.muted)
-                        Spacer()
-                        Button("打开日志目录") { NSWorkspace.shared.open(AppModel.logsDirectory) }
-                    }
-                    ForEach(archivedLogs, id: \.self) { url in
-                        Button {
-                            NSWorkspace.shared.open(url)
-                        } label: {
-                            Label(url.lastPathComponent, systemImage: "doc.text")
+                MiuixCard(
+                    title: "运行日志存档",
+                    subtitle: "每次运行自动存档，保留最近 10 份",
+                    icon: "archivebox"
+                ) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("已归档 \(archivedLogs.count) 份")
+                                .font(MiuixFont.caption)
+                                .foregroundStyle(MiuixTheme.muted)
+                            Spacer(minLength: 8)
+                            Button("打开日志目录") { NSWorkspace.shared.open(AppModel.logsDirectory) }
+                                .miuixButton(.secondary, size: .small)
                         }
-                        .buttonStyle(.link)
+                        if archivedLogs.isEmpty {
+                            Text("暂无存档日志")
+                                .font(MiuixFont.callout)
+                                .foregroundStyle(MiuixTheme.muted)
+                                .padding(.vertical, 4)
+                        } else {
+                            ForEach(archivedLogs, id: \.self) { url in
+                                Button {
+                                    NSWorkspace.shared.open(url)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "doc.text")
+                                            .font(.system(size: 12))
+                                        Text(url.lastPathComponent)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                        Spacer(minLength: 0)
+                                    }
+                                }
+                                .miuixButton(.text, size: .small)
+                            }
+                        }
                     }
                 }
             }
-            .padding(26)
+            .padding(28)
             .frame(maxWidth: 930, alignment: .leading)
         }
         .onAppear { archivedLogs = Self.loadLogs() }

@@ -1,7 +1,7 @@
 // 联动占比滑块组（对标桌面端 ratio_slider.py + 安卓端 RatioSliders.kt 的增强版）：
 // 拖动任一项，其余「未锁定」项按原比例自动补足，总和恒为 100%；
 // 顶部分布预览条 + 均分按钮 + 每项锁定 + 百分比点击精确输入；5% 步进吸附。
-// 滑杆为自绘样式（无系统滑杆的细轨道线）。
+// 滑杆使用 Miuix 风格的填充式轨道与弹性手柄。
 
 import SwiftUI
 
@@ -11,14 +11,14 @@ struct DistributionBar: View {
     let values: [Int]
 
     static let palette: [Color] = [
-        Color(red: 0.30, green: 0.41, blue: 0.79),
-        Color(red: 0.53, green: 0.58, blue: 0.76),
-        Color(red: 0.69, green: 0.55, blue: 0.50),
-        Color(red: 0.45, green: 0.51, blue: 0.57),
-        Color(red: 0.52, green: 0.45, blue: 0.65),
-        Color(red: 0.72, green: 0.62, blue: 0.47),
-        Color(red: 0.33, green: 0.45, blue: 0.55),
-        Color(red: 0.61, green: 0.55, blue: 0.57),
+        Color(red: 0.20, green: 0.51, blue: 1.00),
+        Color(red: 0.48, green: 0.62, blue: 0.91),
+        Color(red: 0.90, green: 0.63, blue: 0.36),
+        Color(red: 0.36, green: 0.72, blue: 0.65),
+        Color(red: 0.60, green: 0.48, blue: 0.82),
+        Color(red: 0.89, green: 0.71, blue: 0.36),
+        Color(red: 0.36, green: 0.56, blue: 0.66),
+        Color(red: 0.76, green: 0.55, blue: 0.61),
     ]
 
     var body: some View {
@@ -34,70 +34,7 @@ struct DistributionBar: View {
             }
             .clipShape(Capsule())
         }
-        .frame(height: 8)
-    }
-}
-
-// MARK: - 自绘滑杆（无轨道细线，填充式）
-
-struct FluidSlider: View {
-    let value: Double // 0...1
-    let tint: Color
-    var enabled: Bool = true
-    let onDrag: (Double) -> Void
-
-    @State private var isDragging = false
-    @State private var hover = false
-
-    var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            let height = proxy.size.height
-            let thumbRadius: CGFloat = 7
-            let trackHeight: CGFloat = 6
-            let clamped = min(1, max(0, value))
-            let fillWidth = (width - thumbRadius * 2) * clamped + thumbRadius
-            let thumbX = fillWidth
-
-            ZStack(alignment: .leading) {
-                // 轨道
-                Capsule()
-                    .fill(Color.primary.opacity(enabled ? 0.10 : 0.06))
-                    .frame(height: trackHeight)
-                    .frame(maxHeight: .infinity)
-                // 填充
-                Capsule()
-                    .fill(enabled ? tint : tint.opacity(0.4))
-                    .frame(width: max(0, fillWidth), height: trackHeight)
-                    .frame(maxHeight: .infinity)
-                // 滑块
-                Circle()
-                    .fill(.white)
-                    .shadow(color: .black.opacity(isDragging ? 0.30 : 0.20), radius: isDragging ? 3 : 1.5, y: 1)
-                    .frame(width: thumbRadius * 2, height: thumbRadius * 2)
-                    .overlay(
-                        Circle().strokeBorder(enabled ? tint.opacity(0.5) : Color.primary.opacity(0.15), lineWidth: 1)
-                    )
-                    .frame(maxHeight: .infinity)
-                    .offset(x: thumbX - thumbRadius)
-                    .scaleEffect(isDragging ? 1.12 : hover ? 1.06 : 1.0)
-                    .animation(.spring(response: 0.2), value: isDragging)
-                    .animation(.spring(response: 0.2), value: hover)
-            }
-            .contentShape(Rectangle())
-            .onHover { hover = $0 }
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { gesture in
-                        guard enabled else { return }
-                        isDragging = true
-                        let fraction = (gesture.location.x - thumbRadius) / (width - thumbRadius * 2)
-                        onDrag(min(1, max(0, Double(fraction))))
-                    }
-                    .onEnded { _ in isDragging = false }
-            )
-        }
-        .frame(height: 22)
+        .frame(height: 10)
     }
 }
 
@@ -132,12 +69,13 @@ struct RatioSliders: View {
             HStack(spacing: 12) {
                 DistributionBar(values: values)
                 Button {
-                    onChange(RatioSliderMath.evenSplit(labels.count))
+                    withAnimation(MiuixMotion.quickSpring) {
+                        onChange(RatioSliderMath.evenSplit(labels.count))
+                    }
                 } label: {
                     Label("均分", systemImage: "arrow.2.squarepath")
-                        .font(.caption)
                 }
-                .controlSize(.small)
+                .miuixButton(.secondary, size: .small)
             }
 
             ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
@@ -156,46 +94,52 @@ struct RatioSliders: View {
         let isLocked = locked.contains(index)
         let tint = DistributionBar.palette[index % DistributionBar.palette.count]
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: 9) {
             Text(label.isEmpty ? "选项\(index + 1)" : label)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(width: 150, alignment: .leading)
-                .foregroundStyle(isLocked ? Color.secondary : Color.primary)
+                .frame(width: 136, alignment: .leading)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isLocked ? MiuixTheme.muted : MiuixTheme.ink)
 
             if let onToggleLock {
                 Button {
-                    onToggleLock(index)
+                    withAnimation(MiuixMotion.quickSpring) { onToggleLock(index) }
                 } label: {
                     Image(systemName: isLocked ? "lock.fill" : "lock.open")
-                        .font(.system(size: 11))
-                        .foregroundStyle(isLocked ? tint : Color.secondary.opacity(0.6))
                 }
-                .buttonStyle(.plain)
+                .miuixIconButton(size: 26, tint: isLocked ? tint : MiuixTheme.muted)
                 .help(isLocked ? "已锁定（拖动其他项时保持不变）" : "未锁定")
+                .accessibilityLabel(isLocked ? "解除锁定 \(label)" : "锁定 \(label)")
             }
 
-            FluidSlider(
-                value: Double(values[index]) / 100.0,
+            MiuixSlider(
+                value: Binding(
+                    get: { Double(values[index]) / 100.0 },
+                    set: { fraction in
+                        let target = RatioSliderMath.roundToStep(fraction * 100)
+                        onChange(RatioSliderMath.redistribute(values, changed: index, newValueRaw: target, locked: locked))
+                    }
+                ),
+                in: 0...1,
                 tint: tint,
                 enabled: !isLocked
-            ) { fraction in
-                let target = RatioSliderMath.roundToStep(fraction * 100)
-                onChange(RatioSliderMath.redistribute(values, changed: index, newValueRaw: target, locked: locked))
-            }
+            )
 
-            Text("\(values[index])%")
-                .monospacedDigit()
-                .font(.callout.weight(.medium))
-                .foregroundStyle(isLocked ? Color.secondary : tint)
-                .frame(width: 46, alignment: .trailing)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    guard !isLocked else { return }
-                    editText = String(values[index])
-                    editingIndex = index
-                }
-                .help("点击精确输入")
+            Button {
+                guard !isLocked else { return }
+                editText = String(values[index])
+                editingIndex = index
+            } label: {
+                Text("\(values[index])%")
+                    .monospacedDigit()
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 40, alignment: .trailing)
+            }
+            .miuixButton(.text, size: .small)
+            .disabled(isLocked)
+            .help("点击精确输入")
+            .accessibilityLabel("\(label) 占 \(values[index])%，点击精确输入")
         }
     }
 
@@ -205,29 +149,54 @@ struct RatioSliders: View {
     }
 
     private func editSheet(_ target: EditTarget) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("设置「\(labels.indices.contains(target.index) ? labels[target.index] : "选项\(target.index + 1)")」占比")
-                .font(.headline)
-            HStack {
-                TextField("0 - 100", text: $editText)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 120)
-                Text("%").foregroundStyle(.secondary)
+        let label = labels.indices.contains(target.index) ? labels[target.index] : "选项\(target.index + 1)"
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: "percent")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(MiuixTheme.primary)
+                    .frame(width: 34, height: 34)
+                    .background(MiuixTheme.primaryContainer, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("设置占比")
+                        .font(MiuixFont.section)
+                    Text(label.isEmpty ? "选项\(target.index + 1)" : label)
+                        .font(MiuixFont.caption)
+                        .foregroundStyle(MiuixTheme.muted)
+                        .lineLimit(1)
+                }
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                MiuixTextField(prompt: "0 - 100", text: $editText)
+                    .frame(width: 140)
+                Text("%")
+                    .font(MiuixFont.body)
+                    .foregroundStyle(MiuixTheme.muted)
+                    .padding(.bottom, 10)
+                Spacer()
+            }
+            HStack(spacing: 8) {
                 Spacer()
                 Button("取消") { editingIndex = nil }
+                    .miuixButton(.secondary)
                 Button("确定") {
                     if let v = Int(editText.filter(\.isNumber)) {
-                        onChange(RatioSliderMath.redistribute(
-                            values, changed: target.index, newValueRaw: v, locked: locked
-                        ))
+                        withAnimation(MiuixMotion.quickSpring) {
+                            onChange(RatioSliderMath.redistribute(
+                                values, changed: target.index, newValueRaw: v, locked: locked
+                            ))
+                        }
                     }
                     editingIndex = nil
                 }
+                .miuixButton(.primary)
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 380)
+        .padding(24)
+        .frame(width: 390)
+        .background(MiuixTheme.background)
+        .tint(MiuixTheme.primary)
     }
 }
 
@@ -239,36 +208,42 @@ struct HitRateSliders: View {
     let onChange: ([Int]) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             // 深浅预览条：每项独立概率
             GeometryReader { proxy in
                 HStack(spacing: 2) {
                     ForEach(Array(values.enumerated()), id: \.offset) { _, value in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(StudioStyle.accent.opacity(0.15 + 0.85 * Double(min(100, max(0, value))) / 100))
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(MiuixTheme.primary.opacity(0.15 + 0.85 * Double(min(100, max(0, value))) / 100))
                     }
                 }
             }
-            .frame(height: 8)
+            .frame(height: 10)
 
             ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
-                HStack(spacing: 10) {
+                HStack(spacing: 9) {
                     Text(label.isEmpty ? "选项\(index + 1)" : label)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .frame(width: 150, alignment: .leading)
-                    FluidSlider(
-                        value: Double(values[index]) / 100.0,
-                        tint: StudioStyle.accent
-                    ) { fraction in
-                        var next = values
-                        next[index] = RatioSliderMath.roundToStep(fraction * 100)
-                        onChange(next)
-                    }
+                        .frame(width: 136, alignment: .leading)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(MiuixTheme.ink)
+                    MiuixSlider(
+                        value: Binding(
+                            get: { Double(values[index]) / 100.0 },
+                            set: { fraction in
+                                var next = values
+                                next[index] = RatioSliderMath.roundToStep(fraction * 100)
+                                onChange(next)
+                            }
+                        ),
+                        in: 0...1,
+                        tint: MiuixTheme.primary
+                    )
                     Text("\(values[index])%")
                         .monospacedDigit()
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(StudioStyle.accent)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(MiuixTheme.primary)
                         .frame(width: 46, alignment: .trailing)
                 }
             }
@@ -290,4 +265,5 @@ struct HitRateSliders: View {
     }
     .padding(24)
     .frame(width: 460)
+    .background(MiuixTheme.background)
 }
